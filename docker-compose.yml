@@ -1,0 +1,50 @@
+services:
+  veto-build:
+    build:
+      context: .
+      target: builder
+    container_name: veto-build
+    profiles:
+      - build
+    volumes:
+      - ./app:/app/app:ro
+      - ./gradle:/app/gradle:ro
+      - ./gradlew:/app/gradlew:ro
+      - ./gradlew.bat:/app/gradlew.bat:ro
+      - ./settings.gradle.kts:/app/settings.gradle.kts:ro
+      - ./build.gradle.kts:/app/build.gradle.kts:ro
+      - ./gradle.properties:/app/gradle.properties:ro
+      - ./keystore.properties:/app/keystore.properties:ro
+      - ./veto-release.jks:/app/veto-release.jks:ro
+      - veto-gradle-cache:/root/.gradle
+    environment:
+      - GRADLE_OPTS=-Xmx4g -Dorg.gradle.daemon=false
+    command: ./gradlew :app:assembleDebug --no-daemon
+
+  veto-test:
+    build:
+      context: .
+      target: runtime
+    container_name: veto-test
+    profiles:
+      - test
+    volumes:
+      - ./app:/app/app:ro
+      - ./gradle:/app/gradle:ro
+      - veto-gradle-cache:/root/.gradle
+    command: ./gradlew test --no-daemon
+
+  veto-lint:
+    build:
+      context: .
+      target: runtime
+    container_name: veto-lint
+    profiles:
+      - lint
+    volumes:
+      - ./app:/app/app:ro
+      - veto-gradle-cache:/root/.gradle
+    command: ./gradlew lint --no-daemon
+
+volumes:
+  veto-gradle-cache:

@@ -1,0 +1,38 @@
+# Gradle
+.gradle/
+build/
+app/build/
+*.gradle.kts.d/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Git
+.git/
+.gitignore
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Keystore (sensitive)
+*.jks
+*.keystore
+keystore.properties
+
+# Local config
+local.properties
+
+# Docker
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# Docs
+*.md
+!README.md
+
+# Logs
+*.log
