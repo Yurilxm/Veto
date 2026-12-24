@@ -1,8 +1,7 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.0.21"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.0.21"
+    id("org.jetbrains.kotlin.plugin.serialization")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 import java.io.FileInputStream
@@ -10,7 +9,7 @@ import java.util.Properties
 
 android {
     namespace = "com.veto.app"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.veto.app"
@@ -61,14 +60,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        // mockito-kotlin 5+ exige bytecode JVM 11+; 17 acompanha o JDK do build
-        jvmTarget = "17"
-        freeCompilerArgs += listOf("-opt-in=kotlin.RequiresOptIn")
-    }
-
     buildFeatures {
         compose = true
+    }
+
+    // Fakes usados pelos testes JVM e pelos instrumentados
+    sourceSets {
+        getByName("test").kotlin.directories.add("src/sharedTest/java")
+        getByName("androidTest").kotlin.directories.add("src/sharedTest/java")
     }
 
     testOptions {
@@ -76,62 +75,52 @@ android {
         unitTests.isReturnDefaultValues = true
     }
 
-    packagingOptions {
+    packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1,LICENSE,NOTICE}"
         }
     }
 }
 
+// Sem isto o erro só aparecia no fim do build e não dizia o que fazer.
+// :app:minifyReleaseWithR8 continua funcionando sem a chave.
+tasks.matching { it.name == "validateSigningRelease" }.configureEach {
+    val injected = providers.gradleProperty("android.injected.signing.store.file").isPresent
+    val hasKey = rootProject.file("keystore.properties").exists() || injected
+    doFirst {
+        if (!hasKey) throw GradleException("Falta keystore.properties na raiz do projeto (veja \"APK de Release\" no README).")
+    }
+}
+
 dependencies {
-    val coroutines = "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
-    val coroutinesCore = "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0"
-    val serialization = "org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3"
+    // O BOM define as versões do Compose. A partir de 2026.11 ele exige compileSdk 37.1
+    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
+    val coroutines = "1.11.0"
+    val lifecycle = "2.11.1"
 
-    // Compose BOM garante versões compatíveis entre bibliotecas do Compose
-    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
-
-    // Compose
+    implementation(composeBom)
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-text")
-    implementation("androidx.compose.ui:ui-geometry")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-unit")
-    implementation("androidx.compose.ui:ui-util")
     implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.foundation:foundation-layout")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material3:material3-window-size-class")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation(serialization)
-    implementation(coroutines)
-    implementation(coroutinesCore)
-
-    // Activity/navigation/lifecycle
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
-    implementation("androidx.navigation:navigation-compose:2.8.3")
-
-    // Core
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.constraintlayout:constraintlayout-compose:1.1.0")
-    implementation("com.google.android.material:material:1.12.0")
+    implementation("androidx.compose.material:material-icons-extended:1.7.8") // última versão publicada
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:$lifecycle")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:$lifecycle")
+    implementation("androidx.navigation:navigation-compose:2.10.2")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutines")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.mockito:mockito-core:5.11.0")
-    testImplementation("org.mockito.kotlin:mockito-kotlin:5.1.0")
-    testImplementation("androidx.arch.core:core-testing:2.2.0")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
-    testImplementation("com.google.truth:truth:1.1.5")
+    testImplementation("org.mockito:mockito-core:5.25.0")
+    testImplementation("org.mockito.kotlin:mockito-kotlin:6.4.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$coroutines")
 
-    androidTestImplementation("androidx.test.ext:junit:1.1.5")
-    androidTestImplementation("androidx.test:core:1.5.0")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    androidTestImplementation("androidx.compose.ui:ui-test-manifest")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    debugImplementation("androidx.compose.ui:ui-tooling-preview")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0") // a versão que o Compose traz quebra no Android 17
+    androidTestImplementation("androidx.test:core:1.7.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    debugImplementation("androidx.compose.ui:ui-test-manifest") // Activity vazia dos testes de tela
 }

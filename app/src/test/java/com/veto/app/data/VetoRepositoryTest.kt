@@ -238,5 +238,33 @@ class VetoRepositoryTest {
         assertEquals(setOf("com.b"), repository.getBlockedApps())
     }
 
+    @Test
+    fun testDadosDeOutraVersaoSaoAceitos() = runTest {
+        // Campo que sumiu + campos que ainda não existiam
+        prefs.edit().putString("app_data", "{\"lockType\":\"PIN\",\"campoAntigo\":1,\"isSetupComplete\":true}").commit()
+        val lida = novaInstancia()
+        assertEquals(false, lida.dataCorrupted.value)
+        assertEquals(LockType.PIN, lida.getLockConfig().lockType)
+        assertEquals(1, lida.getLockConfig().unlockDurationMinutes)
+        assertTrue(lida.isSetupComplete())
+    }
+
+    @Test
+    fun testListaDeAppsIlegivelTambemAvisa() = runTest {
+        prefs.edit().putString("app_data", "{\"lockType\":\"PIN\",\"blockedAppsJson\":\"[quebrado\"}").commit()
+        val lida = novaInstancia()
+        assertTrue(lida.dataCorrupted.value)
+        assertTrue(lida.getBlockedApps().isEmpty())
+    }
+
+    @Test
+    fun testFalhaAoGravarLiberacaoNaoLibera() = runTest {
+        prefs.failCommits = true
+        assertThrows(IOException::class.java) {
+            runBlocking { repository.setUnlockWindow("com.a", System.currentTimeMillis() + 60_000) }
+        }
+        assertEquals(0L, repository.getUnlockWindow("com.a"))
+    }
+
     private fun novaInstancia() = VetoRepository(mock(Context::class.java), prefs)
 }
