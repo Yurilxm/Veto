@@ -15,23 +15,29 @@ Data: 23/12/2026. Commit auditado: `8bc80de`. Nenhum código foi alterado durant
 | 5. Serviço (C3, A9, A5, M7, M2) | Feito | burla, prazo, discador, atualização, desinstalação e reinício no emulador |
 | 6. Segurança (A2, A8, M5, M6, M3, M4, B2) | Feito | testes unitários; A8 e M6 no emulador |
 | 7. Navegação (A7, M1, M9, B3) | Feito | rotação, Voltar e app recém-instalado no emulador |
-| 8. Cobertura restante | Parcial | unitários ampliados de 95 para 142; faltam testes de tela automatizados no projeto |
-| 9. Limpeza (M10, B4 a B8) | Parcial | faltam Docker, mensagem do release e atualização de dependências |
+| 8. Cobertura restante | Feito | 147 unitários (eram 95) e 31 instrumentados (eram 3), incluindo todas as telas |
+| 9. Limpeza (M10, B4 a B8) | Feito, menos `targetSdk` | Docker removido; release sem chave explica o que falta; dependências atualizadas |
 
 Os lotes 2 a 7 saíram em um só commit, e não um por lote: dependem da mesma mudança no repositório.
 
 Durante a validação apareceram e foram corrigidos dois problemas que não estavam na lista: toques rápidos no teclado perdiam dígitos do PIN, e eventos genéricos da tela de bloqueio podiam impedir o fim do prazo de ser aplicado.
 
-A versão release foi testada no emulador com a chave de debug, só para o teste. O emulador usa Android 17: **nenhum aparelho físico, fabricante ou Android de 8 a 16 foi testado**. Os roteiros do emulador foram temporários e não fazem parte do projeto.
+A versão release foi testada no emulador com a chave de debug, só para o teste. O emulador usa Android 17: **nenhum aparelho físico, fabricante ou Android de 8 a 16 foi testado**.
 
 ### Para sua revisão
 
-- **Textos e ícone:** o manifest e `res/` originais não foram encontrados. Os textos e o ícone são novos.
+- **Textos e ícone:** o manifest e `res/` originais não foram encontrados. Os textos e o ícone são novos. O README explica como trocar o ícone.
 - **Assinatura do release:** nada mudou. Falta o seu `keystore.properties`. Se já existe um Veto instalado com outra chave, será preciso desinstalá-lo antes.
 - **Código de recuperação:** agora é sempre gerado pelo Veto. Digitar um código próprio permitia códigos fracos.
 - **`BootReceiver` removido:** só registrava log; o Android religa o serviço sozinho.
-- **Docker:** a imagem não tem o SDK do Android e não compila o app. Sugestão: remover esses arquivos.
-- **Dependências e `targetSdk`:** não atualizados, para não misturar com as correções.
+- **`targetSdk` continua 34:** subir para 35 obriga a refazer as margens das telas e só é exigido pela Play Store.
+
+### Segunda rodada (23/12/2026)
+
+- **Docker removido:** nenhum script ou CI dependia dele.
+- **Versões:** Gradle 9.4.1, AGP 9.2.1, Kotlin 2.4.21, Compose BOM 2026.09.00. Gradle e AGP são os mesmos do `scanner-inteligente`, para dividir o cache. O Compose parou em 2026.09 porque as versões seguintes exigem o SDK 37.1, que não está instalado. As bibliotecas sem uso saíram.
+- **Testes de tela:** cobrem desbloqueio, setup, lista, configurações, giro, trava ao sair e reset. Para confirmar que detectam problemas, dois bugs antigos foram reintroduzidos de propósito, e os testes falharam como esperado.
+- **Fora dos testes automáticos:** o serviço de acessibilidade abrindo a tela sobre outro app. Isso foi conferido por roteiro no emulador, com a versão release: bloquear, liberar e vencer o prazo com o app aberto.
 
 ### Apps de banco
 

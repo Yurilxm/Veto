@@ -118,11 +118,33 @@ com.veto.app/
 
 ```bash
 # Testes unitários
-./gradlew test
+./gradlew testDebugUnitTest
 
-# Testes instrumentados (precisa de dispositivo/emulador)
-./gradlew connectedAndroidTest
+# Testes de tela: use um EMULADOR. Eles desinstalam o Veto ao terminar.
+ANDROID_SERIAL=emulator-5554 ./gradlew connectedDebugAndroidTest
 ```
+
+No PowerShell, defina antes: `$env:ANDROID_SERIAL = "emulator-5554"`.
+
+## Trocar o ícone
+
+Arquivos em `app/src/main/res/`:
+
+| Arquivo | O que é |
+|---|---|
+| `drawable/ic_launcher_foreground.xml` | O desenho (cadeado com V) |
+| `drawable/ic_launcher_background.xml` | O fundo |
+| `drawable/ic_launcher_monochrome.xml` | Versão de uma cor (ícones temáticos, Android 13+) |
+| `drawable/ic_notification.xml` | Ícone da notificação: só branco e transparente |
+| `mipmap-anydpi/ic_launcher.xml` | Junta os três primeiros; não precisa mudar |
+
+Para usar uma imagem pronta, apague o `.xml` e salve um PNG com o mesmo nome em `drawable-xxxhdpi/` (por exemplo, `drawable-xxxhdpi/ic_launcher_foreground.png`). Tamanho: 432×432 px, fundo transparente, com o desenho dentro do círculo central de 264 px. Não deixe o `.xml` e o `.png` juntos: o Android pode escolher o errado.
+
+## Espaço em disco (`~/.gradle`)
+
+- Mantenha a mesma versão do Gradle em todos os projetos Android: cada versão cria um cache próprio de 1 GB ou mais.
+- O Gradle já apaga sozinho o que não usa (7 dias para o que ele gera, 30 para o que baixa), mas uma versão antiga não limpa o cache de uma mais nova.
+- Ao aposentar uma versão, rode `./gradlew --stop` e apague `~/.gradle/caches/<versão>` e `~/.gradle/wrapper/dists/gradle-<versão>-bin`. Tudo é recriado se for preciso.
 
 ## Licença
 

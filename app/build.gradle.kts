@@ -84,7 +84,7 @@ android {
 
 // Sem isto o erro só aparecia no fim do build e não dizia o que fazer.
 // :app:minifyReleaseWithR8 continua funcionando sem a chave.
-tasks.matching { it.name == "validateSigningRelease" }.configureEach {
+tasks.matching { it.name == "packageRelease" }.configureEach {
     val injected = providers.gradleProperty("android.injected.signing.store.file").isPresent
     val hasKey = rootProject.file("keystore.properties").exists() || injected
     doFirst {

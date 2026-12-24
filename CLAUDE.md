@@ -17,7 +17,8 @@ Veto is a personal-use Android app blocker (Kotlin, Compose, single `:app` modul
 adb logcat -s VetoAppMonitor VetoPackageReceiver VetoDeviceAdmin
 ```
 
-- The Gradle build needs JDK 17 via `JAVA_HOME`. The `docker-compose.yml` profiles do not work: the image installs no Android SDK.
+- The Gradle build needs JDK 17 via `JAVA_HOME`. Gradle and AGP versions are kept equal to the `scanner-inteligente` project so both share one cache in `~/.gradle`.
+- `connectedDebugAndroidTest` runs on every connected device and uninstalls the app at the end, wiping its data. With a phone plugged in, set `ANDROID_SERIAL=emulator-5554` (or the emulator in use).
 - Release signing reads `keystore.properties` at the repo root (`storeFile`, `keyAlias`, `storePassword`, `keyPassword`); `VETO_STORE_PASSWORD` / `VETO_KEY_PASSWORD` override the passwords. Without that file `assembleRelease` fails at packaging; `:app:minifyReleaseWithR8` still checks R8.
 
 ## Architecture
@@ -61,6 +62,7 @@ Some banking apps refuse to run while any accessibility service is enabled. Veto
 
 ### Testing seams
 
+- Fakes shared by JVM and instrumented tests are in `app/src/sharedTest`. Screen tests extend `ScreenTest` (real screens and repository over in-memory preferences); `ActivityFlowTest` uses the real app data and skips itself outside an emulator.
 - `VetoRepository(context, injectedPrefs, timeSource, ioDispatcher)` takes a `FakeSharedPreferences`; set `failCommits` to simulate disk failures.
 - ViewModels take a `PermissionChecker`, `InstalledAppsSource` and dispatchers.
 - With a frozen `TestTimeSource` the lockout countdown never ends, so tests must cancel `lockoutJob`.
