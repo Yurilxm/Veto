@@ -26,10 +26,10 @@ adb logcat -s VetoAppMonitor VetoPackageReceiver VetoDeviceAdmin
 ### Blocking flow
 
 1. `AppMonitorService` (an `AccessibilityService`) forwards `TYPE_WINDOW_STATE_CHANGED` package/class names to `BlockMonitor` and implements its `BlockEnvironment`. It never reads window content; keep it that way (see "Banking apps").
-2. `BlockMonitor` (`domain/`, JVM-testable) tracks the foreground app, re-evaluates on every window change and when an unlock window expires. There is deliberately no debounce: the old one allowed a bypass by reopening the app within 2s.
+2. `BlockMonitor` (`domain/`, JVM-testable) tracks the foreground app and re-evaluates on every window change. An unlocked app (`VetoRepository.appInUse`, memory only) stays free until the user leaves it: another app, home/Recents (both are launcher events), Veto itself, or screen off. The optional unlock window (`UnlockDuration`) only allows coming back; its expiry never interrupts use. While an app is in use, events from windows that are not activities (bubbles, keyboard) must not count as leaving. There is deliberately no debounce: the old one allowed a bypass by reopening the app within 2s.
 3. `BlockDecisionEngine.decide()` holds all block/allow rules, including the never-block list; the order of its checks is documented in the KDoc. Device-specific protected apps (default dialer, launcher, keyboards) come from `ProtectedApps`.
 4. On `Block`, the service starts `LockOverlayActivity`. Despite the name this is an Activity, not an overlay window. `SYSTEM_ALERT_WINDOW` is required because it exempts the app from Android 10+ Background Activity Launch limits, which otherwise drop `startActivity` silently.
-5. On success, `LockOverlayViewModel` writes the unlock window to the repository. The service has no static instance: it observes `unlockWindowsFlow`.
+5. On success, `LockOverlayViewModel` calls `repository.unlockApp()`. The service has no static instance and reads that state from the repository. This must happen before the lock screen closes, or the app's next window event blocks it again.
 
 `PendingPermission` means the app is blocked but a permission is missing: the service does not open the lock screen and `MainViewModel.protectionStatus` shows it in the UI. The app must never claim protection is active when it is not.
 
@@ -54,6 +54,8 @@ There is no DI framework: ViewModels are built by hand-written factories in `Mai
 
 `UnlockViewModel` is the shared base of both lock screens (`PinGateViewModel`, `LockOverlayViewModel`); the progressive lockout is in `LockoutPolicy`. `PinPad` reports an edit function instead of the new value, because building on the last drawn value lost digits on fast taps.
 
+During setup, `PermissionChecker.changes()` reports grants while Veto is in the background, and `returnToApp()` brings it back. Android only allows that background start once the accessibility service has connected, hence `VetoApplication.serviceConnected`. `MainActivity` is `singleTask` so this never creates a second instance.
+
 Setup saves only the step name. The credential is written together with the apps by `completeSetup` at the end, so resuming must never land after credential creation.
 
 ### Banking apps
@@ -62,6 +64,7 @@ Some banking apps refuse to run while any accessibility service is enabled. Veto
 
 ### Testing seams
 
+- `uiautomator dump` disconnects and reconnects the accessibility service, so events around a dump are not representative.
 - Fakes shared by JVM and instrumented tests are in `app/src/sharedTest`. Screen tests extend `ScreenTest` (real screens and repository over in-memory preferences); `ActivityFlowTest` uses the real app data and skips itself outside an emulator.
 - `VetoRepository(context, injectedPrefs, timeSource, ioDispatcher)` takes a `FakeSharedPreferences`; set `failCommits` to simulate disk failures.
 - ViewModels take a `PermissionChecker`, `InstalledAppsSource` and dispatchers.

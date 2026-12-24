@@ -330,14 +330,14 @@ fun ProtectionStatusBanner(
                             PermissionActionRow(
                                 text = stringResource(R.string.protection_open_accessibility),
                                 onClick = onOpenAccessibilitySettings,
-                                color = colors.primary
+                                color = colors.onSurface
                             )
                         }
                         if (missingOverlay) {
                             PermissionActionRow(
                                 text = stringResource(R.string.protection_open_overlay),
                                 onClick = onOpenOverlaySettings,
-                                color = colors.primary
+                                color = colors.onSurface
                             )
                         }
                     }

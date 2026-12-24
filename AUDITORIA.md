@@ -15,7 +15,7 @@ Data: 23/12/2026. Commit auditado: `8bc80de`. Nenhum código foi alterado durant
 | 5. Serviço (C3, A9, A5, M7, M2) | Feito | burla, prazo, discador, atualização, desinstalação e reinício no emulador |
 | 6. Segurança (A2, A8, M5, M6, M3, M4, B2) | Feito | testes unitários; A8 e M6 no emulador |
 | 7. Navegação (A7, M1, M9, B3) | Feito | rotação, Voltar e app recém-instalado no emulador |
-| 8. Cobertura restante | Feito | 147 unitários (eram 95) e 31 instrumentados (eram 3), incluindo todas as telas |
+| 8. Cobertura restante | Feito | 166 unitários (eram 95) e 35 instrumentados (eram 3), incluindo todas as telas |
 | 9. Limpeza (M10, B4 a B8) | Feito, menos `targetSdk` | Docker removido; release sem chave explica o que falta; dependências atualizadas |
 
 Os lotes 2 a 7 saíram em um só commit, e não um por lote: dependem da mesma mudança no repositório.
@@ -39,7 +39,20 @@ A versão release foi testada no emulador com a chave de debug, só para o teste
 - **Testes de tela:** cobrem desbloqueio, setup, lista, configurações, giro, trava ao sair e reset. Para confirmar que detectam problemas, dois bugs antigos foram reintroduzidos de propósito, e os testes falharam como esperado.
 - **Fora dos testes automáticos:** o serviço de acessibilidade abrindo a tela sobre outro app. Isso foi conferido por roteiro no emulador, com a versão release: bloquear, liberar e vencer o prazo com o app aberto.
 
+### Terceira rodada (23/12/2026)
+
+- **Desbloqueio até sair (padrão):** substitui o prazo de 1 minuto e a regra do achado A9, que interrompia o uso quando o prazo vencia. Sair, ir para Recentes ou apagar a tela volta a exigir a credencial.
+- **Prazo opcional:** 5, 15, 30 min, 1, 5, 6 e 12 h. Valores antigos fora da lista viram "ao sair". Mudar a opção encerra as liberações em andamento.
+- **Busca no setup:** mesma barra e mesma regra da tela principal. "Selecionar todos" e "Limpar" agem só sobre o que está à mostra.
+- **Permissões guiadas:** estado em tempo real, volta automática ao Veto e "Fazer isso depois".
+- **Pausar o Veto:** desliga o serviço de acessibilidade de verdade, com a credencial. Religar depende do usuário.
+- **Achados na validação:** a volta automática era recusada pelo Android quando tentada antes de o serviço conectar; e, com o app aberto por `adb`, criava uma segunda tela que perdia o PIN digitado. Os dois foram corrigidos.
+- **Conferido no emulador (Android 17), com o serviço real:** 75 s de uso sem interrupção, início, Recentes, tela apagada, barra de notificações, pausa e religar.
+
 ### Apps de banco
+
+**Caso Itaú (moto g17, Android 15):** o log mostra `com.itau -> Allow(reason=NAO_BLOQUEADO)`, ou seja, o Veto não abriu nada sobre o banco. O erro some ao desinstalar o Veto. No momento da consulta, o aparelho tinha quatro sinais visíveis: acessibilidade ligada, sobreposição permitida, app `DEBUGGABLE` e origem fora de loja. O Play Integrity informa aos bancos justamente apps de fora da Play Store que podem controlar a tela ou sobrepor (`UNKNOWN_CONTROLLING`, `UNKNOWN_OVERLAYS`, `UNKNOWN_INSTALLED`). Qual deles o Itaú usa **não foi confirmado**: o app do banco não informa.
+
 
 **O que o Veto fazia ou poderia fazer em excesso, e agora não faz:** não lê o conteúdo da tela, recebe só o aviso de troca de janela, não pede a lista completa de apps instalados e não se declara ferramenta de acessibilidade. A tela de bloqueio é uma tela comum, não uma janela sobre o banco.
 
@@ -51,6 +64,8 @@ A versão release foi testada no emulador com a chave de debug, só para o teste
 
 - Mudar a hora **e** reiniciar o aparelho ainda afeta prazos e esperas.
 - Em tela dividida ou janela flutuante, um app bloqueado pode ficar visível.
+- O Android não permite que um app já venha com Acessibilidade ou Sobreposição ligadas, nem que abra direto a chave do Veto. Só o usuário liga (ou o `adb`, no próprio aparelho).
+- Um app bloqueado aberto antes pode aparecer na miniatura de Recentes.
 - Quem tem acesso às configurações pode desligar a Acessibilidade.
 
 ## 1. Como a auditoria foi feita
