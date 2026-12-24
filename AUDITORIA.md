@@ -1,8 +1,51 @@
 # Auditoria técnica do Veto
 
-Data: 23/12/2026. Commit auditado: `8bc80de`. Nenhum código do projeto foi alterado.
+Data: 23/12/2026. Commit auditado: `8bc80de`. Nenhum código foi alterado durante a auditoria. As correções vieram depois, no branch `correcoes-auditoria`: veja o status abaixo. As seções 1 a 5 descrevem o projeto **antes** delas.
 
 **Conclusão:** o projeto não compila a partir do git, porque faltam o manifest, os recursos e o wrapper do Gradle. Com esses arquivos recriados provisoriamente, ele compila e os 95 testes unitários passam. Mesmo assim, o fluxo principal tem defeitos graves: a tela de bloqueio não fecha após o PIN correto, o bloqueio pode ser burlado em menos de 2 segundos e um setup interrompido descarta o PIN.
+
+## 0. Status das correções (23/12/2026)
+
+| Lote | Status | Como foi verificado |
+|---|---|---|
+| 1. Voltar a compilar | Feito | build, testes e lint sem erros |
+| 2. Tela de bloqueio (C2, A3, A4, M8) | Feito | testes unitários e emulador |
+| 3. Setup (C4, C5, A1, A11) | Feito | retomada testada em todas as etapas; PIN e padrão no emulador |
+| 4. Persistência (A6, A12, A10) | Feito | 200 gravações simultâneas sem perda; reset no emulador |
+| 5. Serviço (C3, A9, A5, M7, M2) | Feito | burla, prazo, discador, atualização, desinstalação e reinício no emulador |
+| 6. Segurança (A2, A8, M5, M6, M3, M4, B2) | Feito | testes unitários; A8 e M6 no emulador |
+| 7. Navegação (A7, M1, M9, B3) | Feito | rotação, Voltar e app recém-instalado no emulador |
+| 8. Cobertura restante | Parcial | unitários ampliados de 95 para 142; faltam testes de tela automatizados no projeto |
+| 9. Limpeza (M10, B4 a B8) | Parcial | faltam Docker, mensagem do release e atualização de dependências |
+
+Os lotes 2 a 7 saíram em um só commit, e não um por lote: dependem da mesma mudança no repositório.
+
+Durante a validação apareceram e foram corrigidos dois problemas que não estavam na lista: toques rápidos no teclado perdiam dígitos do PIN, e eventos genéricos da tela de bloqueio podiam impedir o fim do prazo de ser aplicado.
+
+A versão release foi testada no emulador com a chave de debug, só para o teste. O emulador usa Android 17: **nenhum aparelho físico, fabricante ou Android de 8 a 16 foi testado**. Os roteiros do emulador foram temporários e não fazem parte do projeto.
+
+### Para sua revisão
+
+- **Textos e ícone:** o manifest e `res/` originais não foram encontrados. Os textos e o ícone são novos.
+- **Assinatura do release:** nada mudou. Falta o seu `keystore.properties`. Se já existe um Veto instalado com outra chave, será preciso desinstalá-lo antes.
+- **Código de recuperação:** agora é sempre gerado pelo Veto. Digitar um código próprio permitia códigos fracos.
+- **`BootReceiver` removido:** só registrava log; o Android religa o serviço sozinho.
+- **Docker:** a imagem não tem o SDK do Android e não compila o app. Sugestão: remover esses arquivos.
+- **Dependências e `targetSdk`:** não atualizados, para não misturar com as correções.
+
+### Apps de banco
+
+**O que o Veto fazia ou poderia fazer em excesso, e agora não faz:** não lê o conteúdo da tela, recebe só o aviso de troca de janela, não pede a lista completa de apps instalados e não se declara ferramenta de acessibilidade. A tela de bloqueio é uma tela comum, não uma janela sobre o banco.
+
+**O que não tem correção no Veto:** alguns bancos recusam abrir se houver *qualquer* serviço de acessibilidade ligado, permissão de sobreposição ou app instalado fora da loja. É uma proteção deles. Não foi testado com nenhum app de banco. Se acontecer, desligue a Acessibilidade do Veto antes de usar o banco; o bloqueio fica suspenso até religar.
+
+**Alternativa a decidir:** detectar apps por "Acesso ao uso" em vez de acessibilidade. Pode reduzir a recusa, mas gasta mais bateria, reage com atraso e ainda exige a sobreposição.
+
+### Limitações que continuam
+
+- Mudar a hora **e** reiniciar o aparelho ainda afeta prazos e esperas.
+- Em tela dividida ou janela flutuante, um app bloqueado pode ficar visível.
+- Quem tem acesso às configurações pode desligar a Acessibilidade.
 
 ## 1. Como a auditoria foi feita
 

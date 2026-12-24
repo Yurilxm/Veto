@@ -6,8 +6,8 @@ Um aplicativo Android simples, de uso pessoal, para bloquear outros aplicativos 
 
 - **Configuração inicial**: PIN numérico (4-8 dígitos) ou padrão de desenho com confirmação
 - **Código de recuperação**: Gerado aleatoriamente, mostrado uma única vez
-- **Lista de apps**: Duas abas (Não bloqueados / Bloqueados) com busca e ícones
-- **Tela de bloqueio (overlay)**: Ao abrir app bloqueado, pede PIN/padrão em tela cheia
+- **Lista de apps**: Duas abas (Livres / Bloqueados) com busca e ícones
+- **Tela de bloqueio**: Ao abrir app bloqueado, pede PIN/padrão em tela cheia
 - **Liberação temporária**: App desbloqueado por tempo configurável (padrão: 1 minuto)
 - **Configurações**: Trocar PIN/padrão, tempo de liberação, código de recuperação, permissões
 - **Segurança**: Hash com salt (PBKDF2), bloqueio progressivo após 5 tentativas
@@ -57,7 +57,7 @@ O APK estará em `app/build/outputs/apk/debug/app-debug.apk`
 keytool -genkey -v -keystore veto-release.keystore -alias veto -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-2. Configure `signingConfig` no `app/build.gradle.kts` ou use Build > Generate Signed Bundle/APK no Android Studio.
+2. Crie `keystore.properties` na raiz (fica fora do git) com `storeFile`, `keyAlias`, `storePassword` e `keyPassword`. As senhas também podem vir de `VETO_STORE_PASSWORD` e `VETO_KEY_PASSWORD`.
 
 3. Gere o APK:
 ```bash
@@ -68,40 +68,25 @@ keytool -genkey -v -keystore veto-release.keystore -alias veto -keyalg RSA -keys
 
 Ao abrir o app pela primeira vez:
 
-1. **Configuração Inicial**: Defina PIN/padrão e anote o código de recuperação
-2. **Acessibilidade**: Vá em Configurações > Acessibilidade > Veto > Ative
-3. **Exibição sobre outros apps**: Configurações > Apps > Acesso especial > Exibir sobre outros apps > Veto > Permitir
+1. **Acessibilidade**: Configurações > Acessibilidade > Veto > Ative
+2. **Sobrepor a outros apps**: Configurações > Apps > Acesso especial > Sobrepor a outros apps > Veto > Permitir
+3. **PIN ou padrão**: defina e anote o código de recuperação
 4. **Otimização de bateria**: Configurações > Bateria > Otimização de bateria > Veto > Não otimizar
 5. **Administrador do dispositivo (opcional)**: Configurações > Segurança > Administradores do dispositivo > Veto > Ativar
+
+No Android 13+, um APK instalado fora da loja pode ter a Acessibilidade bloqueada como "configuração restrita". Abra Informações do app > três pontos > Permitir configurações restritas.
 
 ## Arquitetura
 
 ```
 com.veto.app/
-├── data/
-│   └── VetoRepository.kt          # DataStore para persistência
-├── model/
-│   └── AppInfo.kt                 # Modelos de dados
-├── receiver/
-│   ├── BootReceiver.kt            # Inicia serviço no boot
-│   ├── PackageChangeReceiver.kt   # Remove apps desinstalados da lista
-│   └── DeviceAdminReceiver.kt     # Admin do dispositivo
-├── service/
-│   └── AppMonitorService.kt       # AccessibilityService para detectar apps
-├── ui/
-│   ├── MainActivity.kt            # Activity principal com navegação
-│   ├── LockOverlayActivity.kt     # Tela de bloqueio fullscreen
-│   ├── SetupScreen.kt             # Configuração inicial
-│   ├── MainScreen.kt              # Lista de apps
-│   ├── LockOverlayScreen.kt       # Tela de PIN/padrão
-│   ├── SettingsScreen.kt          # Configurações
-│   ├── SetupViewModel.kt
-│   ├── MainViewModel.kt
-│   ├── LockOverlayViewModel.kt
-│   ├── SettingsViewModel.kt
-│   └── theme/                     # Tema Material 3
-└── util/
-    └── SecurityUtils.kt           # Hash PBKDF2, código de recuperação
+├── data/        # VetoRepository: SharedPreferences com JSON
+├── domain/      # Regras puras: BlockMonitor, BlockDecisionEngine, LockoutPolicy
+├── model/       # Modelos de dados
+├── receiver/    # Apps desinstalados e administrador do dispositivo
+├── service/     # AppMonitorService (acessibilidade)
+├── ui/          # Telas e ViewModels; component/ e theme/
+└── util/        # Hash, relógio, permissões, lista de apps
 ```
 
 ## Segurança
@@ -124,7 +109,10 @@ com.veto.app/
 3. **Battery optimization**: Alguns OEMs matam serviços em segundo plano agressivamente
 4. **Device Admin**: Depreciado no Android 10+, removido no Android 14+ (use apenas se necessário)
 5. **Não impede**: Desinstalação via ADB, reset de fábrica, boot em safe mode
-6. **Apps de sistema**: Não bloqueia apps essenciais (telefone, configurações, etc.)
+6. **Apps de banco**: alguns recusam abrir com um serviço de acessibilidade ligado. É uma decisão do banco; desligue a Acessibilidade do Veto antes de usá-los
+7. **Hora do aparelho**: mudar a hora não afeta prazos, exceto se o aparelho for reiniciado em seguida
+8. **Tela dividida e janela flutuante**: um app bloqueado pode ficar visível sem ser o app em uso
+9. **Apps de sistema**: Não bloqueia apps essenciais (telefone, configurações, etc.)
 
 ## Testes
 

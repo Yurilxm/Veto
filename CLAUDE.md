@@ -4,15 +4,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Veto is a personal-use Android app blocker (Kotlin, Compose, single `:app` module, minSdk 26). It is fully local: no login, backend, or network. UI text, code comments, logs, and some identifiers (e.g. `BlockDecision.Allow.Reason.NAO_BLOQUEADO`) are in Brazilian Portuguese; keep new code consistent with that.
 
-## Known gap: a fresh checkout does not build
-
-`.gitignore` excludes `*.xml` and `*.jar`, so these files were never committed:
-
-- `app/src/main/AndroidManifest.xml` and all of `app/src/main/res/` (the code uses many `R.string.*` entries, and the accessibility service needs its XML config)
-- `gradle/wrapper/gradle-wrapper.jar` (`./gradlew` fails with `ClassNotFoundException: GradleWrapperMain`)
-
-Until they are restored and the ignore rules narrowed, none of the commands below work. Check whether they exist before debugging a build failure. New XML files are also silently ignored by git. Remove this section once fixed.
-
 ## Commands
 
 ```bash
@@ -23,45 +14,56 @@ Until they are restored and the ignore rules narrowed, none of the commands belo
 ./gradlew :app:connectedDebugAndroidTest  # needs a device/emulator
 ./gradlew :app:assembleRelease            # R8 + resource shrinking; needs signing config
 
-adb logcat -s VetoAppMonitor VetoBootReceiver VetoPackageReceiver VetoDeviceAdmin
+adb logcat -s VetoAppMonitor VetoPackageReceiver VetoDeviceAdmin
 ```
 
-- `--tests` matches the Kotlin package, not the directory. Some tests in the root test folder declare another package: `LockOverlayViewModelTest` and `SetupViewModelTest` are in `com.veto.app.ui`, `SecurityUtilsTest` is in `com.veto.app.util`.
-- `gradle.properties` hardcodes `org.gradle.java.home` to a Windows JDK 17 path. Override it on other machines; it also applies inside the Linux containers of `docker-compose.yml` (profiles `build`, `test`, `lint`), whose image installs no Android SDK.
-- Release signing reads `keystore.properties` at the repo root (`storeFile`, `keyAlias`, `storePassword`, `keyPassword`); `VETO_STORE_PASSWORD` / `VETO_KEY_PASSWORD` override the passwords.
+- The Gradle build needs JDK 17 via `JAVA_HOME`. The `docker-compose.yml` profiles do not work: the image installs no Android SDK.
+- Release signing reads `keystore.properties` at the repo root (`storeFile`, `keyAlias`, `storePassword`, `keyPassword`); `VETO_STORE_PASSWORD` / `VETO_KEY_PASSWORD` override the passwords. Without that file `assembleRelease` fails at packaging; `:app:minifyReleaseWithR8` still checks R8.
 
 ## Architecture
 
 ### Blocking flow
 
-1. `AppMonitorService` (an `AccessibilityService`) receives `TYPE_WINDOW_STATE_CHANGED` and acts only when the foreground package changes, with a 2s per-package debounce.
-2. It collects facts into a `BlockRequest` and calls `BlockDecisionEngine.decide()`. All block/allow rules live in this pure Kotlin object (`domain/`, no Android dependencies), including the never-block list of system packages. Put rule changes there, not in the service. The order of its checks is deliberate and documented in the KDoc.
-3. On `Block`, it starts `LockOverlayActivity`. Despite the name this is an Activity, not an overlay window. The overlay permission (`SYSTEM_ALERT_WINDOW`) is required because it exempts the app from Android 10+ Background Activity Launch limits, which otherwise drop `startActivity` silently.
-4. On success, `LockOverlayViewModel` invokes its `onUnlock` callback, which reaches the service through the static `AppMonitorService.instance?.onAppUnlocked()`. The service records an unlock window in memory and persists it so it survives process death.
+1. `AppMonitorService` (an `AccessibilityService`) forwards `TYPE_WINDOW_STATE_CHANGED` package/class names to `BlockMonitor` and implements its `BlockEnvironment`. It never reads window content; keep it that way (see "Banking apps").
+2. `BlockMonitor` (`domain/`, JVM-testable) tracks the foreground app, re-evaluates on every window change and when an unlock window expires. There is deliberately no debounce: the old one allowed a bypass by reopening the app within 2s.
+3. `BlockDecisionEngine.decide()` holds all block/allow rules, including the never-block list; the order of its checks is documented in the KDoc. Device-specific protected apps (default dialer, launcher, keyboards) come from `ProtectedApps`.
+4. On `Block`, the service starts `LockOverlayActivity`. Despite the name this is an Activity, not an overlay window. `SYSTEM_ALERT_WINDOW` is required because it exempts the app from Android 10+ Background Activity Launch limits, which otherwise drop `startActivity` silently.
+5. On success, `LockOverlayViewModel` writes the unlock window to the repository. The service has no static instance: it observes `unlockWindowsFlow`.
 
-`PendingPermission` means the app is blocked but a permission is missing: the service logs it and does not open the lock screen. `MainViewModel.protectionStatus` shows the matching state in the UI. The app must never claim protection is active when it is not.
+`PendingPermission` means the app is blocked but a permission is missing: the service does not open the lock screen and `MainViewModel.protectionStatus` shows it in the UI. The app must never claim protection is active when it is not.
 
-The system rebinds the accessibility service after boot. `BootReceiver` intentionally does not start it, since doing so crashed the app.
+The system rebinds the accessibility service after boot, so there is no boot receiver. `PackageChangeReceiver` is registered by the service, since Android 8+ does not deliver that broadcast to manifest receivers.
 
 ### Persistence
 
-`VetoRepository` stores everything in SharedPreferences (the README's mention of DataStore is outdated): one JSON blob under `app_data` (lock config, blocked apps, setup step) plus `unlocked_windows`.
+`VetoRepository` stores everything in SharedPreferences: one JSON blob under `app_data` plus `unlocked_windows`.
 
-- Several instances coexist: `VetoApplication.repository` for the UI, and separate ones in `AppMonitorService` and `PackageChangeReceiver`. Each keeps its `StateFlow`s in sync through a preference change listener, so don't cache state outside those flows.
-- Writes use `commit()`, not `apply()`, so that the listener has fired before the suspend function returns and navigation cannot race the write.
-- `saveLockConfig` replaces the whole `LockConfig`; copy from the current config rather than a stale snapshot.
+- Use the single `VetoApplication.repository`. Each write re-reads, modifies and commits under a process-wide lock, then updates the `StateFlow`s before returning. There is no preference listener.
+- Writes throw `IOException` when the commit fails; ViewModels must catch it and show an error.
+- Change the lock with `updateLockConfig { it.copy(...) }`, not `saveLockConfig` with a stale snapshot.
 - A new `LockConfig` field must also be added to the private `AppData` class and both of its mapping functions, or it is silently not persisted.
+- Unreadable data is copied to `app_data_corrompido` and exposed through `dataCorrupted`.
+- Compare unlock windows and lockouts against `VetoApplication.clock` (`TrustedClock`), never `System.currentTimeMillis()`, or changing the device clock bypasses them.
 
 ### UI
 
-There is no DI framework: ViewModels are built by hand-written factories in `MainActivity.kt` and `LockOverlayActivity.kt`. `MainActivity` shows `PinGateScreen` before the `setup`/`main`/`settings` nav graph once a lock is configured. System permissions are re-read on resume, as Android does not notify the app when they change.
+There is no DI framework: ViewModels are built by hand-written factories in `MainActivity.kt` and `LockOverlayActivity.kt`. Pass them the application context, never the Activity. System permissions are re-read on resume, as Android does not notify the app when they change.
 
-The progressive lockout policy (30s at the 5th failed attempt, up to 30min from the 9th) is duplicated in `PinGateViewModel` and `LockOverlayViewModel`, sharing the persisted counters in `LockConfig`. Change both together.
+`MainActivity` relocks when it stops. Settings actions that weaken protection ask for the current credential again (`ProtectedAction` in `SettingsScreen.kt`).
+
+`UnlockViewModel` is the shared base of both lock screens (`PinGateViewModel`, `LockOverlayViewModel`); the progressive lockout is in `LockoutPolicy`. `PinPad` reports an edit function instead of the new value, because building on the last drawn value lost digits on fast taps.
+
+Setup saves only the step name. The credential is written together with the apps by `completeSetup` at the end, so resuming must never land after credential creation.
+
+### Banking apps
+
+Some banking apps refuse to run while any accessibility service is enabled. Veto cannot avoid that and must not try to hide from them. What it can do is keep its footprint small: no window content, no `QUERY_ALL_PACKAGES`, and no `isAccessibilityTool` claim.
 
 ### Testing seams
 
-- `VetoRepository(context, injectedPrefs)` takes a `FakeSharedPreferences`.
-- `MainViewModel` and `SetupViewModel` take a `PermissionChecker` (`FakePermissionChecker` in tests) and an `ioDispatcher`.
-- The two lock ViewModels take a `TimeSource`. With a frozen `TestTimeSource` the lockout countdown never ends, so tests must cancel `lockoutJob`.
+- `VetoRepository(context, injectedPrefs, timeSource, ioDispatcher)` takes a `FakeSharedPreferences`; set `failCommits` to simulate disk failures.
+- ViewModels take a `PermissionChecker`, `InstalledAppsSource` and dispatchers.
+- With a frozen `TestTimeSource` the lockout countdown never ends, so tests must cancel `lockoutJob`.
+- `FLAG_SECURE` makes screenshots black; `uiautomator dump` still works.
 
-`AUDIT_AND_FIX_PLAN.md` is a historical bug audit. Its checkboxes are all unticked, but many of the fixes are already in the code; verify against the source before acting on it.
+`AUDIT_AND_FIX_PLAN.md` is a historical bug audit. Its checkboxes are all unticked, but many of the fixes are already in the code; verify against the source before acting on it. `AUDITORIA.md` is the current audit, with the status of each finding.
