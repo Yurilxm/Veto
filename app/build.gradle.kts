@@ -4,8 +4,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-import java.io.FileInputStream
 import java.util.Properties
+
+// Chave de assinatura do release: fica fora do git e, de preferência, fora do repositório.
+// scripts/gerar-release.ps1 cria e usa a da pasta do usuário.
+val keystorePropertiesFile = listOfNotNull(
+    System.getenv("VETO_KEYSTORE_PROPERTIES")?.let(::File),
+    rootProject.file("keystore.properties"),
+    File(System.getProperty("user.home"), ".veto/keystore.properties")
+).firstOrNull { it.exists() }
+val keystoreProperties = Properties().apply {
+    keystorePropertiesFile?.reader()?.use(::load)
+}
 
 android {
     namespace = "com.veto.app"
@@ -23,22 +33,17 @@ android {
         }
     }
 
-    // Release signing config - reads from keystore.properties (not committed to git)
-    val keystorePropertiesFile = rootProject.file("keystore.properties")
-    val keystoreProperties = Properties()
-    if (keystorePropertiesFile.exists()) {
-        keystoreProperties.load(FileInputStream(keystorePropertiesFile))
-    }
-
     signingConfigs {
         create("release") {
-            if (keystoreProperties.containsKey("storeFile")) {
-                storeFile = file(keystoreProperties["storeFile"] as String)
+            keystoreProperties.getProperty("storeFile")?.let { path ->
+                storeFile = rootProject.file(path)
+                keyAlias = keystoreProperties.getProperty("keyAlias")
                 storePassword = System.getenv("VETO_STORE_PASSWORD")
-                    ?: keystoreProperties["storePassword"] as String
-                keyAlias = keystoreProperties["keyAlias"] as String
+                    ?: keystoreProperties.getProperty("storePassword")
+                // Num keystore PKCS12 (o padrão atual) a chave usa a mesma senha do arquivo
                 keyPassword = System.getenv("VETO_KEY_PASSWORD")
-                    ?: keystoreProperties["keyPassword"] as String
+                    ?: keystoreProperties.getProperty("keyPassword")
+                    ?: storePassword
             }
         }
     }
@@ -86,9 +91,13 @@ android {
 // :app:minifyReleaseWithR8 continua funcionando sem a chave.
 tasks.matching { it.name == "packageRelease" }.configureEach {
     val injected = providers.gradleProperty("android.injected.signing.store.file").isPresent
-    val hasKey = rootProject.file("keystore.properties").exists() || injected
+    val signing = android.signingConfigs.getByName("release")
+    val hasKey = signing.storeFile != null
+    val hasPassword = !signing.storePassword.isNullOrEmpty()
     doFirst {
-        if (!hasKey) throw GradleException("Falta keystore.properties na raiz do projeto (veja \"APK de Release\" no README).")
+        if (injected) return@doFirst
+        if (!hasKey) throw GradleException("Falta a chave de assinatura. Rode scripts/gerar-release.ps1 (veja \"APK de release\" no README).")
+        if (!hasPassword) throw GradleException("Falta a senha da chave. Rode scripts/gerar-release.ps1 ou defina VETO_STORE_PASSWORD.")
     }
 }
 

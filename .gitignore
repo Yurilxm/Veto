@@ -1,50 +1,58 @@
-# Gradle
+# Gradle e Kotlin
 .gradle/
+.kotlin/
 build/
-*/build/
-*/build.gradle.kts.d/
 
-# Local configuration
+# Configuração local
 local.properties
 *.local.properties
+.env
+.env.*
+
+# Assinatura e segredos: nunca versionar
 keystore.properties
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Binários gerados
+*.apk
+*.ap_
+*.aab
+*.apks
+*.idsig
+output-metadata.json
+*.dex
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# Assistentes de IA: só o que é local. CLAUDE.md é documentação e fica no repo
+.claude/
+.claude.json
+CLAUDE.local.md
+.cursor/
+.codex/
+.gemini/
+.aider*
 
 # IDE
 .idea/
+.vscode/
 *.iml
 *.iws
 *.ipr
 *.swp
 *.swo
 
-# OS
+# Sistema, logs e temporários
 .DS_Store
 Thumbs.db
-
-# Android
-*.apk
-*.ap_
-*.aab
-*.dex
-*.class
-*.jar
-!gradle/wrapper/gradle-wrapper.jar
-*.so
-*.o
 *.log
-
-# Keystore
-*.keystore
-*.jks
-
-# Kotlin
-*.kt.metadata
-
-# Compose
-compose-build/
-
-# KSP
-build/generated/ksp/
-
-# DataStore
-datastore/
+*.tmp
+*.bak
+*.hprof
+captures/
