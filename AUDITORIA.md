@@ -1,0 +1,203 @@
+# Auditoria técnica do Veto
+
+Data: 23/12/2026. Commit auditado: `8bc80de`. Nenhum código do projeto foi alterado.
+
+**Conclusão:** o projeto não compila a partir do git, porque faltam o manifest, os recursos e o wrapper do Gradle. Com esses arquivos recriados provisoriamente, ele compila e os 95 testes unitários passam. Mesmo assim, o fluxo principal tem defeitos graves: a tela de bloqueio não fecha após o PIN correto, o bloqueio pode ser burlado em menos de 2 segundos e um setup interrompido descarta o PIN.
+
+## 1. Como a auditoria foi feita
+
+Os comandos rodaram numa cópia fora do repositório, com um manifest e recursos **provisórios** escritos para a auditoria. Problemas que dependam do manifest original (permissões, componentes exportados, backup) não puderam ser avaliados.
+
+Cada achado traz o nível de evidência:
+
+- **[E]** reproduzido no emulador (Android API 37)
+- **[T]** reproduzido por um teste de sondagem em JVM
+- **[C]** encontrado pela leitura do código, não reproduzido
+
+### Resultado dos comandos
+
+| Comando | No repositório | Na cópia, com arquivos provisórios |
+|---|---|---|
+| `gradlew` (qualquer tarefa) | Falha: `ClassNotFoundException: GradleWrapperMain` | Gradle 8.10.2 instalado à parte |
+| `processDebugMainManifest` | Sem o manifest, falha: `AndroidManifest.xml doesn't exist` | OK |
+| `assembleDebug` | Não roda | OK, com avisos de API obsoleta |
+| `testDebugUnitTest` | Não roda | 95 testes do projeto, 0 falhas |
+| Sondagens da auditoria | Não se aplica | 11 de 11 falharam (cada falha confirma um bug) |
+| `lintDebug` | Não roda | **Falha: 2 erros**, 28 avisos |
+| `assembleRelease` | Não roda | R8 passa; o empacotamento falha: `SigningConfig "release" is missing required property "storeFile"` |
+| Testes instrumentados | Não roda | 3 de 3 passam |
+
+Erros do lint: `StateFlowValueCalledInComposition` em `SetupScreen.kt:371` e `:378`. Entre os avisos, os relevantes são 3 `StaticFieldLeak` (A7) e 2 `QueryPermissionsNeeded` (depende do manifest original). O restante é principalmente versão de dependência desatualizada.
+
+O Docker não foi testado, por não estar instalado nesta máquina.
+
+## 2. Fluxos principais
+
+**Telas e navegação**
+
+- `MainActivity`: `PinGateScreen` (se houver trava) → `MainNavHost`, com as rotas `setup`, `main` e `settings`.
+- Setup: boas-vindas → permissões → tipo de trava → PIN ou padrão → confirmação → código de recuperação → seleção de apps.
+- `LockOverlayActivity`: tela de bloqueio, aberta pelo serviço.
+
+**Bloqueio**
+
+`AppMonitorService` (evento de acessibilidade) → `BlockDecisionEngine.decide()` → `LockOverlayActivity` → `LockOverlayViewModel` → `AppMonitorService.instance.onAppUnlocked()` → janela de liberação em memória e em disco.
+
+**Estado e persistência**
+
+- ViewModels com `StateFlow`; `VetoRepository` sobre `SharedPreferences` (não DataStore, como diz o README).
+- Há várias instâncias do repositório: UI, serviço e uma por broadcast.
+
+**Rede:** o app não usa rede nem API. Offline, timeout e resposta inválida não se aplicam. Os equivalentes aqui são JSON local corrompido, permissão revogada, serviço desconectado e entradas vazias.
+
+## 3. Achados por prioridade
+
+### Crítico
+
+**C1. O repositório não compila** [E]
+`.gitignore` ignora `*.xml` e `*.jar`. Não estão no git nem na pasta: manifest, `res/` (113 textos usados pelo código, ícones, configuração de acessibilidade) e `gradle-wrapper.jar`. Não encontrei outra cópia em `projetos`, Documentos, Downloads, Desktop ou OneDrive.
+
+**C2. A tela de bloqueio não fecha após o PIN correto** [E]
+`LockOverlayScreen` recebe `onDismiss`, mas nunca o chama. O log registra `unlocked for 1 minutes` e a tela continua aberta. O usuário precisa sair e abrir o app de novo.
+
+**C3. O bloqueio é burlado reabrindo o app em menos de 2 segundos** [E]
+Abrir o app bloqueado, apertar Voltar e abrir de novo: o debounce (`AppMonitorService.kt`, `checkAndBlockApp`) ignora a segunda abertura. Como `lastPackageName` já foi atualizado, nada é reavaliado e o app fica aberto sem PIN.
+
+**C4. Setup interrompido descarta o PIN ou prende o usuário** [T]
+A etapa é salva em disco, mas a trava, o PIN e o código não são. Se o processo morrer no meio:
+- em `ENTER_PIN`: o usuário conclui o setup, mas é salvo `lockType=NONE` e `isSetupComplete=false`, sem aviso;
+- em `CONFIRM_PIN`: PIN vazio é aceito (vazio = vazio);
+- em `SELECT_APPS`: a lista de apps não é carregada e Voltar não funciona. Sem apps já escolhidos, não há saída sem limpar os dados.
+
+**C5. O onboarding trava na etapa de permissões** [E]
+Ao voltar das configurações com as duas permissões concedidas, os itens seguem como pendentes e "Avançar" fica desabilitado. `PermissionsScreen` só lê o estado ao entrar, sem observar `ON_RESUME`.
+
+### Alto
+
+**A1. O setup aceita PIN que depois não pode ser digitado** [T]
+O setup só valida o tamanho e aceita, por exemplo, `12.-`. A tela de bloqueio só aceita dígitos. O usuário fica dependente do código de recuperação.
+
+**A2. Código de recuperação sem limite de tentativas** [T]
+Doze erros seguidos não geram espera, nem na trava do Veto nem na tela de bloqueio. Isso pesa mais porque as Configurações aceitam códigos fracos, como `aaaaaaaa`.
+
+**A3. PIN correto não zera as falhas na tela de bloqueio** [T]
+`LockOverlayViewModel.onSubmit` não chama `resetFailedAttempts()`. Erros antigos se acumulam até a espera de 30 minutos.
+
+**A4. Apps bloqueados sem trava configurada não abrem mais** [T]
+Com `lockType=NONE` (permitido nas Configurações e causado por C4), "Continuar" conta como tentativa errada e leva à espera progressiva.
+
+**A5. Discador bloqueável** [T]
+A lista protegida tem `com.android.phone`, mas não os discadores (`com.google.android.dialer`, Samsung, AOSP). O README promete nunca bloquear Telefone/SOS. O correto é consultar o discador padrão do sistema.
+
+**A6. Escritas concorrentes se perdem** [T]
+Todas as gravações leem, modificam e regravam o mesmo JSON sem trava: de 200 bloqueios simultâneos, só 9 foram salvos. Agravante [C]: as gravações rodam em `Dispatchers.IO`, e o Android entrega o listener depois, na thread principal. Logo, os flows ficam desatualizados por um instante, ao contrário do que diz o comentário no código. O `FakeSharedPreferences` notifica na hora e esconde isso dos testes.
+
+**A7. Vazamento da Activity** [C + lint]
+`MainActivity` passa `this` e um `permissionChecker` ligado a ela para ViewModels que sobrevivem à rotação. Além da memória, os botões de permissão passam a usar uma Activity destruída.
+
+**A8. O Veto não volta a pedir PIN após ir ao segundo plano** [E]
+Depois de desbloqueado uma vez, reabrir pelo ícone entra direto enquanto o processo existir. Quem pegar o aparelho pode desbloquear tudo.
+
+**A9. O prazo de liberação não é aplicado com o app aberto** [E]
+Com prazo de 60 s, o app seguiu aberto após 62 s. A decisão só ocorre na troca de app.
+
+**A10. "Resetar app" deixa estado inconsistente** [C]
+- `SetupViewModel.isSetupComplete` continua `true` e o app não volta ao setup.
+- No Android 8 a 10, `clear()` não avisa o listener com chave nula, então a configuração antiga segue em memória.
+- As liberações em memória no serviço não são apagadas.
+
+**A11. Padrão desenhado errado não pode ser corrigido no setup** [C]
+`PatternGrid` só acrescenta pontos e a tela do setup não tem "Limpar". Se a confirmação não bater, o erro permanece, inclusive ao voltar.
+
+**A12. Dados corrompidos desligam a proteção em silêncio** [C, com parte em T]
+JSON inválido vira configuração padrão, sem aviso, e a próxima gravação apaga o original. Um `lockType` desconhecido derruba o repositório com exceção [T].
+
+### Médio
+
+**M1. Rotação e pilha de navegação** [E]
+Girar o aparelho em Configurações leva à tela principal, e o botão Voltar percorre telas repetidas. O `LaunchedEffect(isSetupComplete)` navega para `main` a cada recriação.
+
+**M2. Remoção de apps desinstalados é frágil** [C]
+`PackageChangeReceiver` não verifica `EXTRA_REPLACING`: se receber o evento, uma simples atualização desbloqueia o app. Por outro lado, o Android 8+ restringe esse broadcast no manifest, e o código nunca registra o receiver. Também falta `goAsync()`.
+
+**M3. PBKDF2 na thread principal** [C]
+Verificar PIN (100 mil iterações) e concluir o setup rodam em `Dispatchers.Main`, com risco de engasgo em aparelhos lentos.
+
+**M4. Espera e liberação usam o relógio do sistema** [C]
+Adiantar a hora encerra a espera por tentativas; atrasar prolonga a liberação.
+
+**M5. Dados sensíveis expostos na tela e na área de transferência** [C]
+`MainActivity` não usa `FLAG_SECURE`, embora mostre PIN e código de recuperação. O código é copiado sem ser marcado como sensível.
+
+**M6. Trocar a trava não pede a atual** [C]
+`updatePin` recebe `currentPin` e o ignora (função sem uso). Somado a A8, permite trocar o PIN de um Veto já aberto.
+
+**M7. A lista mostra apps que nunca serão bloqueados** [C]
+Configurações e o próprio Veto aparecem como "bloqueados", mas o motor sempre os libera.
+
+**M8. Liberação perdida sem aviso** [C]
+Se `AppMonitorService.instance` for nulo, o PIN correto não libera nada e nenhum erro aparece.
+
+**M9. Traçado rápido do padrão pode perder ou repetir pontos** [C]
+O toque usa a lista da última composição. Vários eventos entre composições partem de um estado antigo.
+
+**M10. Configuração de build e Docker** [C]
+`org.gradle.java.home` aponta para um caminho do Windows, o que afeta os containers Linux. A imagem também não instala o SDK do Android. O release sem `keystore.properties` só falha no final, com mensagem pouco clara.
+
+### Baixo
+
+- **B1.** Os 2 erros de lint em `SetupScreen.kt:371` e `:378`. Simples de corrigir, mas reprovam o lint. [lint]
+- **B2.** `DEBUG_LOGS = true` fixo: o release registra no logcat os apps que a pessoa abre. [C]
+- **B3.** A lista de apps só carrega uma vez; `refreshApps()` nunca é chamado. [C]
+- **B4.** Código sem uso: `updatePin`, `updatePattern`, `generateRecoveryCode` das Configurações, diálogo de verificar código, `pruneUnlockWindows`. [C]
+- **B5.** Slider de duração com `steps = 29`; para passos de 1 minuto entre 1 e 30, o certo é 28. [C]
+- **B6.** Duplicação: política de espera em 2 ViewModels, carga de apps e ícones em 2, checagem de acessibilidade em 2. [C]
+- **B7.** Documentação: README cita DataStore. O `CLAUDE.md` repete a afirmação errada de que o listener dispara antes de a gravação retornar (ver A6). [C]
+- **B8.** Dependências e `targetSdk` desatualizados. [lint]
+
+**Segredos:** uma busca por senhas, chaves e tokens no histórico do git não encontrou nada. O keystore está no `.gitignore`.
+
+## 4. Lacunas de testes
+
+Os testes atuais cobrem bem o motor de decisão, os hashes e o caminho feliz dos ViewModels. Não há testes de `AppMonitorService`, `SettingsViewModel`, receivers, navegação ou telas. Os 3 testes instrumentados quase não verificam comportamento; o de overlay não tem nenhuma asserção.
+
+| Fluxo | Caminho feliz | Borda | Erro | Tipo |
+|---|---|---|---|---|
+| Tela de bloqueio | PIN, padrão e código corretos fecham a tela | trava `NONE`; acerto após 4 erros; rotação | espera em 5, 6, 7, 8 e 9+; código errado repetido | Unitário + UI Compose |
+| Serviço | app bloqueado abre a tela | reabrir em menos de 2 s; prazo vence com app aberto; teclado e systemui | sem overlay; exceção do repositório; serviço nulo | Unitário (após extrair a lógica) + E2E |
+| Setup | PIN e padrão completos | retomada em **cada** etapa; voltar; refazer padrão | PIN não numérico ou vazio; falha ao listar apps | Unitário + UI Compose |
+| Permissões | conceder e voltar habilita "Avançar" | só uma concedida; revogada depois | tela do sistema inexistente | UI Compose + E2E |
+| Repositório | ida e volta de todos os campos | escritas concorrentes; listener atrasado; duas instâncias | JSON inválido; `lockType` desconhecido | Unitário |
+| Configurações | trocar trava, prazo e código | limites 1 e 60; `NONE` com apps bloqueados | PIN inválido; código fraco | Unitário |
+| Reset | volta ao setup | com liberação ativa; Android 8 a 10 | falha ao gravar | Unitário + instrumentado |
+| Receivers | desinstalar remove da lista | atualização **não** remove | intent sem pacote | Unitário |
+| Trava do Veto | PIN abre | segundo plano; rotação | espera persistida após reinício | Unitário + E2E |
+
+O fake de preferências precisa ganhar um modo que entregue o listener com atraso, como o Android real.
+
+E2E mínimos no emulador: (1) setup completo; (2) bloquear, desbloquear e expirar; (3) tentativa de burla; (4) reinício do aparelho; (5) reset.
+
+## 5. Lotes de correção
+
+Em cada lote, primeiro entra o teste que falha, depois a correção. Um commit por lote, com build, testes e lint ao final.
+
+| Lote | Conteúdo | Risco |
+|---|---|---|
+| **1. Voltar a compilar** | C1 e B1: ajustar `.gitignore`; restaurar wrapper, manifest e recursos; corrigir os 2 erros de lint | Baixo, não muda regras. **Depende da decisão abaixo** |
+| **2. Tela de bloqueio** | C2, A3, A4, M8 | Baixo, mudança pequena e isolada |
+| **3. Setup** | C4, C5, A1, A11 | Médio, várias etapas |
+| **4. Persistência** | A6, A12, A10 | Médio, base para os próximos |
+| **5. Serviço de bloqueio** | C3, A9, A5, M7, M2 | Alto, exige teste no emulador |
+| **6. Segurança do acesso** | A2, A8, M5, M6, M3, M4, B2 | Médio |
+| **7. Ciclo de vida e navegação** | A7, M1, M9, B3 | Médio |
+| **8. Cobertura restante** | UI Compose, E2E e casos da seção 4 ainda em aberto | Baixo |
+| **9. Limpeza** | M10, B4 a B8 | Baixo |
+
+O Lote 4 vem antes do 5 e do 6 porque ambos gravam no repositório. C3 é crítico, mas mexe no componente mais sensível, por isso espera a base estável. Se a prioridade for fechar a burla logo, ele pode ser antecipado para depois do Lote 2.
+
+### Decisão necessária para o Lote 1
+
+Existe outra cópia do manifest e da pasta `res/` (outro PC, backup, Android Studio)?
+
+- **Sim:** recuperar é o melhor caminho, pois preserva textos, ícones e permissões originais.
+- **Não:** recrio tudo a partir do código. Os textos e o ícone serão novos e precisarão da sua revisão.

@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textos recriados a partir do código em 12/2026: o arquivo original nunca foi versionado. -->
+<resources>
+    <string name="app_name" translatable="false">Veto</string>
+    <string name="accessibility_service_label">Veto: bloqueio de apps</string>
+    <string name="accessibility_service_description">Avisa o Veto quando um app é aberto, para pedir o PIN ou o padrão nos apps que você escolheu bloquear. O Veto não lê o conteúdo da tela, não vê o que você digita e não usa a internet.</string>
+
+    <!-- Geral -->
+    <string name="ok">OK</string>
+    <string name="dialog_ok">Confirmar</string>
+    <string name="dialog_cancel">Cancelar</string>
+    <string name="btn_avancar">Avançar</string>
+    <string name="error_title">Algo deu errado</string>
+    <string name="content_description_back">Voltar</string>
+    <string name="content_description_settings">Configurações</string>
+    <string name="content_description_app_icon">Ícone do app</string>
+    <string name="content_description_protection_status">Status da proteção</string>
+
+    <!-- Setup -->
+    <string name="setup_title">Bem-vindo ao Veto</string>
+    <string name="setup_subtitle">Seus apps, só com a sua permissão.</string>
+    <string name="setup_welcome_desc">• Escolha quais apps quer bloquear.</string>
+    <string name="setup_welcome_desc2">• Ao abrir um deles, o Veto pede seu PIN ou padrão.</string>
+    <string name="setup_welcome_desc3">• Tudo fica neste aparelho: sem conta e sem internet.</string>
+    <string name="setup_permissions_title">Permissões necessárias</string>
+    <string name="setup_perm_accessibility">Acessibilidade</string>
+    <string name="setup_perm_accessibility_desc">Avisa o Veto quando um app é aberto.</string>
+    <string name="setup_perm_overlay">Sobrepor a outros apps</string>
+    <string name="setup_perm_overlay_desc">Permite mostrar a tela de bloqueio.</string>
+    <string name="setup_perm_status_granted">Concedida</string>
+    <string name="setup_perm_status_pending">Pendente</string>
+    <string name="setup_perm_action">Abrir configurações</string>
+    <string name="choose_lock_type">Como você quer desbloquear?</string>
+    <string name="pin_option">PIN numérico</string>
+    <string name="pattern_option">Padrão de desenho</string>
+    <string name="enter_pin">Crie seu PIN</string>
+    <string name="confirm_pin">Confirme o PIN</string>
+    <string name="pin_too_short">Use de 4 a 8 números</string>
+    <string name="draw_pattern">Desenhe seu padrão</string>
+    <string name="confirm_pattern">Desenhe de novo para confirmar</string>
+    <string name="pattern_too_short">Ligue pelo menos 4 pontos</string>
+    <string name="recovery_code_title">Código de recuperação</string>
+    <string name="recovery_code_subtitle">É a única forma de entrar se você esquecer o PIN ou o padrão.</string>
+    <string name="recovery_code_warning">Anote em um lugar seguro. Este código não será mostrado de novo.</string>
+    <string name="recovery_code_display">Seu novo código é:\n\n%1$s\n\nAnote agora: ele não será mostrado de novo.</string>
+    <string name="copy_code">Copiar código</string>
+    <string name="copy_done">Copiado</string>
+    <string name="select_apps_title">Escolha os apps</string>
+    <string name="select_apps_subtitle">Eles vão pedir seu PIN ou padrão ao abrir.</string>
+    <string name="select_all">Selecionar todos</string>
+    <string name="select_none">Limpar seleção</string>
+    <string name="select_apps_continue">Concluir</string>
+
+    <!-- Tela principal -->
+    <string name="apps_tab_unblocked">Livres</string>
+    <string name="apps_tab_blocked">Bloqueados</string>
+    <string name="search_hint">Buscar app</string>
+    <string name="search_clear">Limpar busca</string>
+    <string name="no_apps_found">Nenhum app por aqui</string>
+    <string name="app_state_blocked">Bloqueado</string>
+    <string name="app_state_unblocked">Livre</string>
+    <string name="lock_tooltip_blocked">Bloqueado. Toque para liberar</string>
+    <string name="lock_tooltip_unblocked">Livre. Toque para bloquear</string>
+    <string name="feedback_app_blocked">bloqueado</string>
+    <string name="feedback_app_unblocked">liberado</string>
+    <string name="protection_active_title">Proteção ativa</string>
+    <string name="protection_active_message">Os apps bloqueados pedem PIN ou padrão ao abrir.</string>
+    <string name="protection_pending_title">Proteção pendente</string>
+    <string name="protection_pending_accessibility">Ative a Acessibilidade para o bloqueio funcionar.</string>
+    <string name="protection_pending_overlay">Permita sobrepor a outros apps para o bloqueio funcionar.</string>
+    <string name="protection_pending_both">Faltam duas permissões para o bloqueio funcionar.</string>
+    <string name="protection_open_accessibility">Acessibilidade</string>
+    <string name="protection_open_overlay">Sobreposição</string>
+
+    <!-- Bloqueio -->
+    <string name="lock_screen_title">App bloqueado</string>
+    <string name="lock_screen_message">Desbloqueie para usar por %1$d min</string>
+    <string name="lock_screen_locked_out">Muitas tentativas. Tente de novo em %1$d s</string>
+    <string name="lock_screen_use_recovery">Usar código de recuperação</string>
+    <string name="lock_screen_recovery_hint">Digite o código de recuperação</string>
+    <string name="lock_none_configured">Nenhum PIN ou padrão configurado.</string>
+    <string name="lock_continuar">Continuar</string>
+    <string name="lock_limpar">Limpar</string>
+    <string name="lock_confirmar">Confirmar</string>
+    <string name="lock_show">Mostrar</string>
+    <string name="lock_hide">Ocultar</string>
+    <string name="pin_gate_title">Veto bloqueado</string>
+    <string name="pin_gate_subtitle">Confirme que é você</string>
+    <string name="pin_gate_unlock">Desbloquear</string>
+
+    <!-- Configurações -->
+    <string name="settings_title">Configurações</string>
+    <string name="settings_section_security">Segurança</string>
+    <string name="settings_section_permissions">Permissões</string>
+    <string name="settings_section_danger">Zona de risco</string>
+    <string name="settings_lock_type">Tipo de bloqueio</string>
+    <string name="settings_lock_type_pin">PIN</string>
+    <string name="settings_lock_type_pattern">Padrão</string>
+    <string name="settings_lock_type_none">Nenhum</string>
+    <string name="change_lock_new_pin">Novo PIN (4 a 8 números)</string>
+    <string name="change_lock_confirm_pin">Confirme o novo PIN</string>
+    <string name="change_lock_pin_mismatch">Os PINs não coincidem</string>
+    <string name="change_lock_new_pattern">Desenhe o novo padrão</string>
+    <string name="change_lock_confirm_pattern">Desenhe de novo para confirmar</string>
+    <string name="change_lock_pattern_mismatch">Os padrões não coincidem</string>
+    <string name="settings_unlock_duration">Tempo de liberação</string>
+    <string name="settings_unlock_duration_summary">%1$d min após desbloquear</string>
+    <string name="settings_unlock_duration_dialog_summary">Por quanto tempo o app fica liberado depois do desbloqueio.</string>
+    <string name="settings_unlock_duration_value">%1$d min</string>
+    <string name="settings_recovery_code">Código de recuperação</string>
+    <string name="settings_recovery_code_summary">Trocar o código usado se esquecer o PIN</string>
+    <string name="settings_recovery_code_dialog_summary">O código atual deixará de funcionar.</string>
+    <string name="settings_recovery_code_hint">Código de recuperação</string>
+    <string name="settings_verify_recovery_code">Verificar código</string>
+    <string name="settings_verify_recovery_code_summary">Digite o código para conferir se está certo.</string>
+    <string name="settings_accessibility">Acessibilidade</string>
+    <string name="settings_accessibility_summary">Detecta quando um app é aberto</string>
+    <string name="settings_overlay_permission">Sobrepor a outros apps</string>
+    <string name="settings_overlay_summary">Mostra a tela de bloqueio</string>
+    <string name="settings_battery_optimization">Otimização de bateria</string>
+    <string name="settings_battery_optimization_summary">Evita que o sistema encerre o Veto</string>
+    <string name="settings_device_admin">Administrador do dispositivo</string>
+    <string name="settings_device_admin_summary">Opcional: dificulta a desinstalação</string>
+    <string name="settings_reset_app">Apagar tudo e recomeçar</string>
+    <string name="settings_reset_app_summary">Remove PIN, código e lista de apps</string>
+    <string name="reset_app_confirm">Todos os apps serão desbloqueados e será preciso configurar o Veto de novo. Continuar?</string>
+    <string name="status_granted">Ativo</string>
+    <string name="status_pending">Pendente</string>
+</resources>

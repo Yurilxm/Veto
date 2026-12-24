@@ -349,6 +349,7 @@ private fun PermissionRow(
 
 @Composable
 fun ChooseLockTypeScreen(viewModel: SetupViewModel) {
+    val lockType by viewModel.lockType.collectAsState()
     Column(
         modifier = Modifier.padding(24.dp).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -368,14 +369,14 @@ fun ChooseLockTypeScreen(viewModel: SetupViewModel) {
         LockTypeOption(
             icon = Icons.Default.Lock,
             title = stringResource(R.string.pin_option),
-            isSelected = viewModel.lockType.value == LockType.PIN,
+            isSelected = lockType == LockType.PIN,
             onClick = { viewModel.selectLockType(LockType.PIN) }
         )
 
         LockTypeOption(
             icon = Icons.Default.Gesture,
             title = stringResource(R.string.pattern_option),
-            isSelected = viewModel.lockType.value == LockType.PATTERN,
+            isSelected = lockType == LockType.PATTERN,
             onClick = { viewModel.selectLockType(LockType.PATTERN) }
         )
     }

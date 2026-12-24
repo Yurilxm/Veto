@@ -28,6 +28,7 @@ Thumbs.db
 *.dex
 *.class
 *.jar
+!gradle/wrapper/gradle-wrapper.jar
 *.so
 *.o
 *.log
@@ -35,9 +36,6 @@ Thumbs.db
 # Keystore
 *.keystore
 *.jks
-
-# Test reports
-*.xml
 
 # Kotlin
 *.kt.metadata
