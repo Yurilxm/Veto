@@ -15,6 +15,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
+import com.veto.app.R
 import com.veto.app.VetoApplication
 import com.veto.app.domain.BlockDecision
 import com.veto.app.domain.BlockEnvironment
@@ -157,7 +158,7 @@ class AppMonitorService : AccessibilityService(), BlockEnvironment {
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("Veto")
             .setContentText("Monitorando apps bloqueados")
-            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+            .setSmallIcon(R.drawable.ic_notification)
             .setCategory(Notification.CATEGORY_SERVICE)
             .build()
         try {
