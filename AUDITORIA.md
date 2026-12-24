@@ -15,7 +15,7 @@ Data: 23/12/2026. Commit auditado: `8bc80de`. Nenhum código foi alterado durant
 | 5. Serviço (C3, A9, A5, M7, M2) | Feito | burla, prazo, discador, atualização, desinstalação e reinício no emulador |
 | 6. Segurança (A2, A8, M5, M6, M3, M4, B2) | Feito | testes unitários; A8 e M6 no emulador |
 | 7. Navegação (A7, M1, M9, B3) | Feito | rotação, Voltar e app recém-instalado no emulador |
-| 8. Cobertura restante | Feito | 176 unitários (eram 95) e 36 instrumentados (eram 3), incluindo todas as telas |
+| 8. Cobertura restante | Feito | 183 unitários (eram 95) e 36 instrumentados (eram 3), incluindo todas as telas |
 | 9. Limpeza (M10, B4 a B8) | Feito, menos `targetSdk` | Docker removido; release sem chave explica o que falta; dependências atualizadas |
 
 Os lotes 2 a 7 saíram em um só commit, e não um por lote: dependem da mesma mudança no repositório.
@@ -27,7 +27,7 @@ A versão release foi testada no emulador com a chave de debug, só para o teste
 ### Para sua revisão
 
 - **Textos e ícone:** o manifest e `res/` originais não foram encontrados. Os textos e o ícone são novos. O README explica como trocar o ícone.
-- **Assinatura do release:** nada mudou. Falta o seu `keystore.properties`. Se já existe um Veto instalado com outra chave, será preciso desinstalá-lo antes.
+- **Assinatura do release:** falta criar a sua chave, com `scripts/gerar-release.ps1` (quinta rodada). Um Veto instalado com outra chave precisa ser desinstalado antes.
 - **Código de recuperação:** agora é sempre gerado pelo Veto. Digitar um código próprio permitia códigos fracos.
 - **`BootReceiver` removido:** só registrava log; o Android religa o serviço de acessibilidade sozinho. O `StartMonitorReceiver`, da quarta rodada, atende só ao monitor por acesso ao uso.
 - **`targetSdk` continua 34:** subir para 35 obriga a refazer as margens das telas e só é exigido pela Play Store.
@@ -65,7 +65,25 @@ A versão release foi testada no emulador com a chave de debug, só para o teste
 
 **Conferido no emulador, com o serviço real:** bloquear, liberar, início, Recentes, tela apagada, notificações, processo encerrado, hora alterada para trás e para frente, permissão revogada, atualização e reinício do aparelho.
 
-**Não testado:** o Itaú com este modo e o moto g17. O modo tira o sinal que o teste do usuário apontou, mas só o teste no aparelho confirma. O atraso e a bateria em aparelho real também não foram medidos.
+**Não medido:** o atraso e a bateria em aparelho real.
+
+### Quinta rodada: fechamento antes do merge (24/12/2026)
+
+**Volta por Recentes sem PIN, no modo sem Acessibilidade (corrigido).** O usuário relatou que voltar por Recentes nem sempre bloqueava.
+
+- **Causa:** não era a frequência da consulta. O Android mantém o app ativo na miniatura e não registra nova abertura na volta. Sem registro, consultar mais rápido não ajudaria. No emulador, voltar pelo gesto passou sem PIN nas 4 tentativas, mesmo após 6 s em Recentes. No moto g17, o registro mostra o mesmo padrão: a tela inicial abre e o app só é "parado" de 3 a 9 s depois.
+- **Por que parecia intermitente:** depois que o app é parado, a volta gera registro e o bloqueio funciona.
+- **Modo por Acessibilidade:** não tinha o problema.
+- **Correção:** o `ForegroundTracker` reconhece a volta quando a tela inicial é pausada com o app ainda ativo. Ele confirma 0,15 s depois, para não confundir com a abertura de outro app.
+- **Relação com bancos:** nenhuma. São os mesmos registros já consultados, sem permissão nova.
+- **Conferido no emulador, em debug e release:** volta após 0,6, 2 e 6 s, gesto desfeito e, sem alarme falso, abertura de outro app logo após Recentes ou o início. Há 7 testes unitários novos. **Falta conferir no moto g17.**
+- **O que continua:** em Recentes, a miniatura pode mostrar o conteúdo. O PIN só aparece ao voltar para o app.
+
+**`gradlew.bat` devolvia erro mesmo quando o build passava (corrigido).** O arquivo não era o oficial e sempre terminava com código 1. O wrapper foi regenerado na mesma versão (9.4.1), e a soma do `gradle-wrapper.jar` confere com a publicada pelo Gradle.
+
+**Assinatura:** o script e a chave fora do repositório foram testados com uma chave descartável, já apagada: criação, repetição, senha errada, chave ausente e recusa do Android ao instalar por cima do debug.
+
+**`.gitignore`:** entraram arquivos locais de assistentes de IA, `.kotlin/`, `.env` e outros formatos de chave. Saiu `datastore/`, que ignoraria código-fonte numa pasta com esse nome. Nenhum segredo foi encontrado nos arquivos versionados.
 
 ### Apps de banco
 

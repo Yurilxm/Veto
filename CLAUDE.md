@@ -19,7 +19,7 @@ adb logcat -s VetoAppMonitor VetoUsageMonitor VetoPackageReceiver VetoDeviceAdmi
 
 - The Gradle build needs JDK 17 via `JAVA_HOME`. Gradle and AGP versions are kept equal to the `scanner-inteligente` project so both share one cache in `~/.gradle`.
 - `connectedDebugAndroidTest` runs on every connected device and uninstalls the app at the end, wiping its data. With a phone plugged in, set `ANDROID_SERIAL=emulator-5554` (or the emulator in use).
-- Release signing reads `keystore.properties` at the repo root (`storeFile`, `keyAlias`, `storePassword`, `keyPassword`); `VETO_STORE_PASSWORD` / `VETO_KEY_PASSWORD` override the passwords. Without that file `assembleRelease` fails at packaging; `:app:minifyReleaseWithR8` still checks R8.
+- `scripts/gerar-release.ps1` creates the signing key outside the repo (`%USERPROFILE%\.veto`) and builds the signed release; the password is prompted for and never stored. The build looks for `keystore.properties` in `VETO_KEYSTORE_PROPERTIES`, the repo root, then `~/.veto`; passwords can come from `VETO_STORE_PASSWORD` / `VETO_KEY_PASSWORD`. Without a key `assembleRelease` fails at packaging; `:app:minifyReleaseWithR8` still checks R8. The script must stay UTF-8 with BOM (PowerShell 5.1).
 
 ## Architecture
 
@@ -34,6 +34,8 @@ adb logcat -s VetoAppMonitor VetoUsageMonitor VetoPackageReceiver VetoDeviceAdmi
 `PendingPermission` means the app is blocked but a permission is missing: the service does not open the lock screen and `MainViewModel.protectionStatus` shows it in the UI. The app must never claim protection is active when it is not.
 
 There are two detection services, never both active: `AppMonitorService` (accessibility events) and `UsageMonitorService` (optional; polls `UsageStatsManager` every 400 ms while the screen is on, through `ForegroundTracker`). `BlockHost` holds everything they share, including `BlockEnvironment`. `VetoApplication.syncUsageMonitor()` derives which one should run from the granted permissions; there is no saved "mode". Accessibility wins when both are granted.
+
+Returning to an app from Recents may log no `ACTIVITY_RESUMED`: Android keeps it active behind the launcher (never paused) for a while. `ForegroundTracker` infers the return from the launcher pausing with the app still active, and waits one short poll so that opening a different app is not mistaken for it.
 
 The system rebinds the accessibility service after boot; `StartMonitorReceiver` exists only for `UsageMonitorService`. That service can start and open the lock screen from the background because of `SYSTEM_ALERT_WINDOW`; with `targetSdk` 35+ the service start would also need a visible overlay window or another exemption. `PackageChangeReceiver` is registered by the services, since Android 8+ does not deliver that broadcast to manifest receivers.
 
