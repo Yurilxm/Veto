@@ -1,5 +1,6 @@
 package com.veto.app.service
 
+import android.annotation.SuppressLint
 import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -10,10 +11,11 @@ import android.os.SystemClock
 import android.util.Log
 import com.veto.app.VetoApplication
 import com.veto.app.domain.ForegroundTracker
-import com.veto.app.domain.OpenedScreen
+import com.veto.app.domain.ScreenEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -31,6 +33,9 @@ class UsageMonitorService : Service() {
     companion object {
         private const val TAG = "VetoUsageMonitor"
         const val INTERVAL_MS = 400L
+
+        /** Espera para confirmar uma volta por Recentes: folga para outro app terminar de abrir. */
+        const val CONFIRM_MS = 150L
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -51,7 +56,7 @@ class UsageMonitorService : Service() {
         )
         host.startInForeground()
         host.start()
-        tracker = ForegroundTracker(::openedSince, System::currentTimeMillis, SystemClock::elapsedRealtime)
+        tracker = ForegroundTracker(::eventsSince, host::isHome, System::currentTimeMillis, SystemClock::elapsedRealtime)
         scope.launch {
             (application as VetoApplication).usageMonitorWanted.collect { if (!it) stopSelf() }
         }
@@ -76,9 +81,12 @@ class UsageMonitorService : Service() {
     private fun startPolling() {
         openPendingLock()
         if (polling?.isActive == true) return
+        val previous = polling
         polling = scope.launch {
+            previous?.join() // nunca duas consultas ao mesmo tempo
             while (true) {
-                val opened = withContext(Dispatchers.IO) { tracker.poll() }
+                // Não cancelável: o que já saiu do registro não aparece na próxima consulta
+                val opened = withContext(NonCancellable + Dispatchers.IO) { tracker.poll() }
                 // Só o último app importa: o usuário já saiu dos anteriores
                 opened.forEach {
                     toLock = null
@@ -86,7 +94,7 @@ class UsageMonitorService : Service() {
                     host.monitor.onWindowChanged(it.packageName, it.className)
                 }
                 openPendingLock()
-                delay(INTERVAL_MS)
+                delay(if (tracker.needsConfirmation) CONFIRM_MS else INTERVAL_MS)
             }
         }
     }
@@ -102,17 +110,26 @@ class UsageMonitorService : Service() {
     }
 
     @Suppress("DEPRECATION") // a alternativa (UsageEventsQuery) só existe a partir do Android 15
-    private fun openedSince(from: Long): List<OpenedScreen> {
+    private fun eventsSince(from: Long): List<ScreenEvent> {
         // Fim folgado: a hora do registro pode estar um pouco à frente da atual
         val events = getSystemService(UsageStatsManager::class.java)
             .queryEvents(from, System.currentTimeMillis() + 60_000) ?: return emptyList()
         val event = UsageEvents.Event()
         return buildList {
             while (events.getNextEvent(event)) {
-                if (event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) { // = ACTIVITY_RESUMED
-                    add(OpenedScreen(event.timeStamp, event.packageName, event.className))
-                }
+                val kind = kindOf(event.eventType) ?: continue
+                add(ScreenEvent(event.timeStamp, kind, event.packageName.orEmpty(), event.className))
             }
         }
+    }
+
+    // As constantes novas são só números: versões antigas do Android nunca as informam
+    @SuppressLint("InlinedApi")
+    private fun kindOf(eventType: Int): ScreenEvent.Kind? = when (eventType) {
+        UsageEvents.Event.ACTIVITY_RESUMED -> ScreenEvent.Kind.RESUMED
+        UsageEvents.Event.ACTIVITY_PAUSED -> ScreenEvent.Kind.PAUSED
+        UsageEvents.Event.ACTIVITY_STOPPED -> ScreenEvent.Kind.STOPPED
+        UsageEvents.Event.SCREEN_NON_INTERACTIVE, UsageEvents.Event.KEYGUARD_SHOWN -> ScreenEvent.Kind.SCREEN_OFF
+        else -> null
     }
 }

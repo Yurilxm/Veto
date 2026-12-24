@@ -47,6 +47,7 @@ class BlockHost(
     // Consultados ao iniciar e quando apps mudam: caros demais para cada evento
     private var protectedCache: Set<String> = emptySet()
     private var keyboardCache: Set<String> = emptySet()
+    @Volatile // o monitor por acesso ao uso lê fora da main thread
     private var homeCache: Set<String> = emptySet()
 
     /** Registrar os apps abertos é dado sensível: só em builds de depuração. */
@@ -106,6 +107,9 @@ class BlockHost(
         homeCache = protectedApps.homes()
     }
 
+    /** Tela inicial, que também mostra Recentes. */
+    fun isHome(packageName: String): Boolean = packageName in homeCache
+
     // ------------------------------------------------------------- BlockEnvironment
 
     override val selfPackage: String get() = service.packageName
@@ -123,7 +127,7 @@ class BlockHost(
             packageName == "com.android.intentresolver"
 
     override fun isAppScreen(packageName: String, className: String?): Boolean {
-        if (onlyRealScreens || packageName in homeCache) return true // home inclui Recentes
+        if (onlyRealScreens || isHome(packageName)) return true
         if (className.isNullOrEmpty()) return false
         return try {
             service.packageManager.getActivityInfo(ComponentName(packageName, className), 0)
