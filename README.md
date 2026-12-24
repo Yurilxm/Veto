@@ -10,7 +10,8 @@ Um aplicativo Android simples, de uso pessoal, para bloquear outros aplicativos 
 - **Tela de bloqueio**: Ao abrir app bloqueado, pede PIN/padrão em tela cheia
 - **Uso sem interrupção**: o app liberado só volta a pedir o PIN depois que você sai dele (outro app, tela inicial, Recentes ou tela apagada)
 - **Prazo opcional**: 5, 15 ou 30 min, 1, 5, 6 ou 12 h para sair e voltar sem o PIN, contando do desbloqueio
-- **Pausa para bancos**: desliga a Acessibilidade em um toque, com o PIN
+- **Bloqueio sem Acessibilidade (opcional)**: usa o Acesso ao uso, para conviver com apps de banco
+- **Pausar o Veto**: desliga a Acessibilidade pelas Configurações, com o PIN
 - **Configurações**: Trocar PIN/padrão, tempo de liberação, código de recuperação, permissões
 - **Segurança**: Hash com salt (PBKDF2), bloqueio progressivo após 5 tentativas
 - **Device Admin (opcional)**: Dificulta desinstalação sem senha
@@ -86,7 +87,7 @@ com.veto.app/
 ├── domain/      # Regras puras: BlockMonitor, BlockDecisionEngine, LockoutPolicy
 ├── model/       # Modelos de dados
 ├── receiver/    # Apps desinstalados e administrador do dispositivo
-├── service/     # AppMonitorService (acessibilidade)
+├── service/     # AppMonitorService (acessibilidade) e UsageMonitorService (acesso ao uso)
 ├── ui/          # Telas e ViewModels; component/ e theme/
 └── util/        # Hash, relógio, permissões, lista de apps
 ```
@@ -111,7 +112,7 @@ com.veto.app/
 3. **Battery optimization**: Alguns OEMs matam serviços em segundo plano agressivamente
 4. **Device Admin**: Depreciado no Android 10+, removido no Android 14+ (use apenas se necessário)
 5. **Não impede**: Desinstalação via ADB, reset de fábrica, boot em safe mode
-6. **Apps de banco**: alguns recusam abrir com um serviço de acessibilidade ligado. É uma decisão do banco. Use Configurações > Pausar o Veto antes de abri-los
+6. **Apps de banco**: alguns recusam abrir com um serviço de acessibilidade ligado. É uma decisão do banco. Use Configurações > Bloquear sem Acessibilidade: o bloqueio continua, mas o app pode aparecer por até 1 segundo antes da tela de PIN
 7. **Hora do aparelho**: mudar a hora não afeta prazos, exceto se o aparelho for reiniciado em seguida
 8. **Tela dividida e janela flutuante**: um app bloqueado pode ficar visível sem ser o app em uso
 9. **Apps de sistema**: Não bloqueia apps essenciais (telefone, configurações, etc.)

@@ -70,8 +70,12 @@ class SetupViewModel(
 
     data class EssentialPermissions(
         val accessibilityEnabled: Boolean = false,
-        val overlayGranted: Boolean = false
-    )
+        val overlayGranted: Boolean = false,
+        val usageAccessGranted: Boolean = false
+    ) {
+        /** Basta uma das duas formas de saber qual app está aberto. */
+        val canDetectApps: Boolean get() = accessibilityEnabled || usageAccessGranted
+    }
 
     private val _permissions = MutableStateFlow(EssentialPermissions())
     val permissions = _permissions.asStateFlow()
@@ -176,7 +180,8 @@ class SetupViewModel(
         val checker = permissionChecker ?: return
         _permissions.value = EssentialPermissions(
             accessibilityEnabled = checker.isAccessibilityServiceEnabled(),
-            overlayGranted = checker.isOverlayPermissionGranted()
+            overlayGranted = checker.isOverlayPermissionGranted(),
+            usageAccessGranted = checker.isUsageAccessGranted()
         )
     }
 
@@ -184,7 +189,7 @@ class SetupViewModel(
         readPermissions()
         val before = beforeSettings ?: return
         val now = _permissions.value
-        val granted = (now.accessibilityEnabled && !before.accessibilityEnabled) ||
+        val granted = (now.canDetectApps && !before.canDetectApps) ||
             (now.overlayGranted && !before.overlayGranted)
         // Repete a cada aviso até a tela voltar: o Android pode recusar a primeira tentativa
         if (granted) checker.returnToApp()
@@ -197,6 +202,11 @@ class SetupViewModel(
     fun openAccessibilitySettings() {
         beforeSettings = _permissions.value
         permissionChecker?.openAccessibilitySettings()
+    }
+
+    fun openUsageAccessSettings() {
+        beforeSettings = _permissions.value
+        permissionChecker?.openUsageAccessSettings()
     }
 
     fun openOverlayPermissionSettings() {
@@ -262,7 +272,7 @@ class SetupViewModel(
             }
             SetupStep.PERMISSIONS -> {
                 val granted = _permissions.value
-                if (granted.accessibilityEnabled && granted.overlayGranted) {
+                if (granted.canDetectApps && granted.overlayGranted) {
                     goTo(SetupStep.CHOOSE_LOCK_TYPE)
                 } else {
                     _error.value = "Conceda as duas permissões para o bloqueio funcionar"

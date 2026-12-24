@@ -200,6 +200,15 @@ class MainViewModelTest {
     }
 
     @Test
+    fun testStatusAtivoSemAcessibilidadeComAcessoAoUso() = runTest(testScheduler) {
+        fakeChecker.usageAccessGranted = true
+        fakeChecker.overlayGranted = true
+        assertEquals(ProtectionStatus.ATIVO, createViewModel().protectionStatus.value)
+        fakeChecker.overlayGranted = false
+        assertEquals(ProtectionStatus.PENDENTE_OVERLAY, createViewModel().protectionStatus.value)
+    }
+
+    @Test
     fun testStatusPendenteOverlay() = runTest(testScheduler) {
         fakeChecker.accessibilityEnabled = true
         fakeChecker.overlayGranted = false

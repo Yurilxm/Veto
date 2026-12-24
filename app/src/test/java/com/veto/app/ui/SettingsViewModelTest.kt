@@ -95,6 +95,39 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun trocarParaAcessoAoUsoSoDesligaAAcessibilidadeDepoisDeConcedido() {
+        checker.accessibilityEnabled = true
+        viewModel.switchToUsageAccess()
+        assertEquals(1, checker.usageAccessSettingsOpened)
+        checker.notifyChange() // outra mudança qualquer
+        assertTrue("sem acesso ao uso, continua protegendo", checker.accessibilityEnabled)
+
+        checker.usageAccessGranted = true
+        checker.notifyChange()
+        assertFalse(checker.accessibilityEnabled)
+        assertTrue(viewModel.permissionStatus.value.usageAccessGranted)
+    }
+
+    @Test
+    fun trocaAbandonadaNaoDesligaAAcessibilidadeMaisTarde() {
+        checker.accessibilityEnabled = true
+        viewModel.switchToUsageAccess()
+        viewModel.refreshPermissionStatus() // voltou sem conceder
+        checker.usageAccessGranted = true
+        checker.notifyChange()
+        assertTrue(checker.accessibilityEnabled)
+    }
+
+    @Test
+    fun comAcessoAoUsoJaConcedidoATrocaEImediata() {
+        checker.accessibilityEnabled = true
+        checker.usageAccessGranted = true
+        viewModel.switchToUsageAccess()
+        assertFalse(checker.accessibilityEnabled)
+        assertEquals(0, checker.usageAccessSettingsOpened)
+    }
+
+    @Test
     fun codigoGeradoSubstituiOAnteriorEAparceUmaVez() {
         viewModel.generateRecoveryCode()
         val first = viewModel.newRecoveryCode.value!!

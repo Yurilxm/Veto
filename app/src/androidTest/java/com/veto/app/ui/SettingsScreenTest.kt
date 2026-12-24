@@ -145,6 +145,21 @@ class SettingsScreenTest : ScreenTest() {
         assertFalse(permissions.accessibilityEnabled)
     }
 
+    @Test
+    fun bloquearSemAcessibilidadePedeCredencialEAvisaQueEstaLigado() {
+        permissions.usageAccessGranted = true
+        show()
+        assertEquals("pausar não pararia o bloqueio", 0, count("Pausar o Veto"))
+        open("Bloquear sem Acessibilidade")
+        waitText("Veto bloqueado")
+        typePin(PIN)
+        waitText("Bloquear sem Acessibilidade?")
+        assertTrue(permissions.accessibilityEnabled)
+        tap("Continuar")
+        waitNoText("Bloquear sem Acessibilidade")
+        assertFalse(permissions.accessibilityEnabled)
+    }
+
     private fun pinValido(pin: String) =
         repository.lockConfigFlow.value.let { SecurityUtils.verifyPin(pin, it.pinHash, it.pinSalt) }
 }

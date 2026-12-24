@@ -38,7 +38,7 @@ enum class ProtectionStatus {
     /** Permissões OK: bloqueios de fato funcionam. */
     ATIVO,
 
-    /** Acessibilidade desligada: sem detecção de app em primeiro plano. */
+    /** Acessibilidade e acesso ao uso desligados: sem detecção de app em primeiro plano. */
     PENDENTE_ACESSIBILIDADE,
 
     /** Overlay não concedido: Android 10+ bloqueia a tela de PIN via BAL. */
@@ -112,8 +112,8 @@ class MainViewModel(
 
     private fun deriveProtectionStatus(p: SetupViewModel.EssentialPermissions): ProtectionStatus =
         when {
-            !p.accessibilityEnabled && !p.overlayGranted -> ProtectionStatus.PENDENTE_AMBAS
-            !p.accessibilityEnabled -> ProtectionStatus.PENDENTE_ACESSIBILIDADE
+            !p.canDetectApps && !p.overlayGranted -> ProtectionStatus.PENDENTE_AMBAS
+            !p.canDetectApps -> ProtectionStatus.PENDENTE_ACESSIBILIDADE
             !p.overlayGranted -> ProtectionStatus.PENDENTE_OVERLAY
             else -> ProtectionStatus.ATIVO
         }
@@ -134,7 +134,8 @@ class MainViewModel(
         val checker = permissionChecker ?: return
         _permissions.value = SetupViewModel.EssentialPermissions(
             accessibilityEnabled = checker.isAccessibilityServiceEnabled(),
-            overlayGranted = checker.isOverlayPermissionGranted()
+            overlayGranted = checker.isOverlayPermissionGranted(),
+            usageAccessGranted = checker.isUsageAccessGranted()
         )
     }
 

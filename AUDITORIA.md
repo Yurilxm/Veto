@@ -15,7 +15,7 @@ Data: 23/12/2026. Commit auditado: `8bc80de`. Nenhum código foi alterado durant
 | 5. Serviço (C3, A9, A5, M7, M2) | Feito | burla, prazo, discador, atualização, desinstalação e reinício no emulador |
 | 6. Segurança (A2, A8, M5, M6, M3, M4, B2) | Feito | testes unitários; A8 e M6 no emulador |
 | 7. Navegação (A7, M1, M9, B3) | Feito | rotação, Voltar e app recém-instalado no emulador |
-| 8. Cobertura restante | Feito | 166 unitários (eram 95) e 35 instrumentados (eram 3), incluindo todas as telas |
+| 8. Cobertura restante | Feito | 176 unitários (eram 95) e 36 instrumentados (eram 3), incluindo todas as telas |
 | 9. Limpeza (M10, B4 a B8) | Feito, menos `targetSdk` | Docker removido; release sem chave explica o que falta; dependências atualizadas |
 
 Os lotes 2 a 7 saíram em um só commit, e não um por lote: dependem da mesma mudança no repositório.
@@ -29,7 +29,7 @@ A versão release foi testada no emulador com a chave de debug, só para o teste
 - **Textos e ícone:** o manifest e `res/` originais não foram encontrados. Os textos e o ícone são novos. O README explica como trocar o ícone.
 - **Assinatura do release:** nada mudou. Falta o seu `keystore.properties`. Se já existe um Veto instalado com outra chave, será preciso desinstalá-lo antes.
 - **Código de recuperação:** agora é sempre gerado pelo Veto. Digitar um código próprio permitia códigos fracos.
-- **`BootReceiver` removido:** só registrava log; o Android religa o serviço sozinho.
+- **`BootReceiver` removido:** só registrava log; o Android religa o serviço de acessibilidade sozinho. O `StartMonitorReceiver`, da quarta rodada, atende só ao monitor por acesso ao uso.
 - **`targetSdk` continua 34:** subir para 35 obriga a refazer as margens das telas e só é exigido pela Play Store.
 
 ### Segunda rodada (23/12/2026)
@@ -49,6 +49,24 @@ A versão release foi testada no emulador com a chave de debug, só para o teste
 - **Achados na validação:** a volta automática era recusada pelo Android quando tentada antes de o serviço conectar; e, com o app aberto por `adb`, criava uma segunda tela que perdia o PIN digitado. Os dois foram corrigidos.
 - **Conferido no emulador (Android 17), com o serviço real:** 75 s de uso sem interrupção, início, Recentes, tela apagada, barra de notificações, pausa e religar.
 
+### Quarta rodada: convivência com bancos (23/12/2026)
+
+**Causa confirmada pelo usuário no moto g17:** o Itaú só funcionou depois de desligar a Acessibilidade do Veto.
+
+| Opção | Conclusão |
+|---|---|
+| Desligar a Acessibilidade sozinho ao abrir o banco | Desligar é possível (`disableSelf()`). Religar não: exige `WRITE_SECURE_SETTINGS`, que o Android não concede a apps comuns. Os demais apps ficariam sem bloqueio, e o aviso só chega com o banco já aberto. **Não implementado** |
+| Lista de apps de banco com aviso | Não muda o que o banco vê e não resolve a recusa. **Não implementada** |
+| Detectar pelo Acesso ao uso | A Acessibilidade fica de fato desligada e o bloqueio dos outros apps continua. **Implementado, opcional** |
+
+**Como funciona:** Configurações > Bloquear sem Acessibilidade, com a credencial. A Acessibilidade só é desligada depois de o Acesso ao uso ser concedido. O Veto consulta o registro de uso a cada 0,4 s com a tela acesa e para com ela apagada.
+
+**Medido no emulador (Android 17):** 0,06 a 0,31 s entre abrir o app e decidir bloquear (8 aberturas); 0,6% de um núcleo com a tela acesa e 0% com ela apagada, contando só o processo do Veto.
+
+**Conferido no emulador, com o serviço real:** bloquear, liberar, início, Recentes, tela apagada, notificações, processo encerrado, hora alterada para trás e para frente, permissão revogada, atualização e reinício do aparelho.
+
+**Não testado:** o Itaú com este modo e o moto g17. O modo tira o sinal que o teste do usuário apontou, mas só o teste no aparelho confirma. O atraso e a bateria em aparelho real também não foram medidos.
+
 ### Apps de banco
 
 **Caso Itaú (moto g17, Android 15):** o log mostra `com.itau -> Allow(reason=NAO_BLOQUEADO)`, ou seja, o Veto não abriu nada sobre o banco. O erro some ao desinstalar o Veto. No momento da consulta, o aparelho tinha quatro sinais visíveis: acessibilidade ligada, sobreposição permitida, app `DEBUGGABLE` e origem fora de loja. O Play Integrity informa aos bancos justamente apps de fora da Play Store que podem controlar a tela ou sobrepor (`UNKNOWN_CONTROLLING`, `UNKNOWN_OVERLAYS`, `UNKNOWN_INSTALLED`). Qual deles o Itaú usa **não foi confirmado**: o app do banco não informa.
@@ -56,13 +74,14 @@ A versão release foi testada no emulador com a chave de debug, só para o teste
 
 **O que o Veto fazia ou poderia fazer em excesso, e agora não faz:** não lê o conteúdo da tela, recebe só o aviso de troca de janela, não pede a lista completa de apps instalados e não se declara ferramenta de acessibilidade. A tela de bloqueio é uma tela comum, não uma janela sobre o banco.
 
-**O que não tem correção no Veto:** alguns bancos recusam abrir se houver *qualquer* serviço de acessibilidade ligado, permissão de sobreposição ou app instalado fora da loja. É uma proteção deles. Não foi testado com nenhum app de banco. Se acontecer, desligue a Acessibilidade do Veto antes de usar o banco; o bloqueio fica suspenso até religar.
+**O que não tem correção no Veto:** alguns bancos recusam abrir se houver *qualquer* serviço de acessibilidade ligado, permissão de sobreposição ou app instalado fora da loja. É uma proteção deles.
 
-**Alternativa a decidir:** detectar apps por "Acesso ao uso" em vez de acessibilidade. Pode reduzir a recusa, mas gasta mais bateria, reage com atraso e ainda exige a sobreposição.
+**Alternativa implementada:** "Bloquear sem Acessibilidade", descrita na quarta rodada.
 
 ### Limitações que continuam
 
 - Mudar a hora **e** reiniciar o aparelho ainda afeta prazos e esperas.
+- No modo sem Acessibilidade, o app bloqueado aparece por um instante antes da tela de bloqueio.
 - Em tela dividida ou janela flutuante, um app bloqueado pode ficar visível.
 - O Android não permite que um app já venha com Acessibilidade ou Sobreposição ligadas, nem que abra direto a chave do Veto. Só o usuário liga (ou o `adb`, no próprio aparelho).
 - Um app bloqueado aberto antes pode aparecer na miniatura de Recentes.

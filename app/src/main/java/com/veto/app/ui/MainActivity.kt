@@ -78,6 +78,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Garante que o monitor esteja rodando se o sistema o tiver encerrado
+        (application as VetoApplication).syncUsageMonitor()
+    }
+
     override fun onStop() {
         super.onStop()
         // Saiu do Veto: pede a credencial na volta. Girar a tela não conta.

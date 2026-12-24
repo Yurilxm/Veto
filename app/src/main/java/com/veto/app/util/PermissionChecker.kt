@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.Process
 import android.provider.Settings
 import com.veto.app.VetoApplication
 import com.veto.app.receiver.DeviceAdminReceiver
@@ -25,17 +26,21 @@ import kotlinx.coroutines.launch
 interface PermissionChecker {
     fun isAccessibilityServiceEnabled(): Boolean
     fun isOverlayPermissionGranted(): Boolean
+
+    /** "Acesso ao uso": detecta o app aberto sem a acessibilidade. */
+    fun isUsageAccessGranted(): Boolean
     fun isDeviceAdminActive(): Boolean
     fun isBatteryOptimizationIgnored(): Boolean
     fun openAccessibilitySettings()
     fun openOverlayPermissionSettings()
+    fun openUsageAccessSettings()
     fun openDeviceAdminSettings()
     fun openBatteryOptimizationSettings()
 
     /** Tela "Informações do app", onde se permite a "configuração restrita" (Android 13+). */
     fun openAppDetails()
 
-    /** Avisa quando a acessibilidade ou a sobreposição mudam, mesmo com o Veto em segundo plano. */
+    /** Avisa quando acessibilidade, sobreposição ou acesso ao uso mudam, mesmo com o Veto em segundo plano. */
     fun changes(): Flow<Unit>
 
     /** Traz o Veto de volta depois que o usuário concede a permissão nas configurações. */
@@ -58,6 +63,13 @@ class SystemPermissionChecker(context: Context) : PermissionChecker {
     }
 
     override fun isOverlayPermissionGranted(): Boolean = Settings.canDrawOverlays(context)
+
+    override fun isUsageAccessGranted(): Boolean {
+        val appOps = context.getSystemService(AppOpsManager::class.java)
+        @Suppress("DEPRECATION") // o substituto só existe a partir do Android 10
+        val mode = appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
 
     override fun isDeviceAdminActive(): Boolean =
         context.getSystemService(DevicePolicyManager::class.java).isAdminActive(admin)
@@ -91,6 +103,7 @@ class SystemPermissionChecker(context: Context) : PermissionChecker {
         val appOps = context.getSystemService(AppOpsManager::class.java)
         val opListener = AppOpsManager.OnOpChangedListener { _, _ -> trySend(Unit) }
         appOps.startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, context.packageName, opListener)
+        appOps.startWatchingMode(AppOpsManager.OPSTR_GET_USAGE_STATS, context.packageName, opListener)
         // A configuração muda antes de o serviço conectar, e só depois de conectado o
         // Android deixa o Veto voltar à frente: por isso este segundo aviso.
         launch { (context as VetoApplication).serviceConnected.collect { send(Unit) } }
@@ -111,6 +124,18 @@ class SystemPermissionChecker(context: Context) : PermissionChecker {
 
     override fun openOverlayPermissionSettings() =
         open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+
+    override fun openUsageAccessSettings() {
+        val page = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        try {
+            // Direto na página do Veto, onde o Android oferece essa página
+            context.startActivity(
+                Intent(page).setData(Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: ActivityNotFoundException) {
+            open(page)
+        }
+    }
 
     override fun openDeviceAdminSettings() = open(
         Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)

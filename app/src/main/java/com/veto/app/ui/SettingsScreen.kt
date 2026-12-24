@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccessibilityNew
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PauseCircle
+import androidx.compose.material.icons.outlined.QueryStats
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -74,7 +76,7 @@ import com.veto.app.ui.theme.VetoBackground
 import com.veto.app.util.PinRules
 
 /** Ações que exigem confirmar a credencial atual antes de abrir. */
-private enum class ProtectedAction { LOCK_TYPE, DURATION, RECOVERY_CODE, PAUSE, RESET }
+private enum class ProtectedAction { LOCK_TYPE, DURATION, RECOVERY_CODE, USAGE_ACCESS, PAUSE, RESET }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -162,7 +164,16 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_accessibility_summary),
                         icon = Icons.Outlined.AccessibilityNew,
                         onClick = viewModel::openAccessibilitySettings,
-                        statusGranted = permissions.accessibilityEnabled
+                        statusGranted = permissions.accessibilityEnabled,
+                        optional = permissions.usageAccessGranted
+                    )
+                    SettingsRow(
+                        title = stringResource(R.string.settings_usage_access),
+                        subtitle = stringResource(R.string.settings_usage_access_summary),
+                        icon = Icons.Outlined.QueryStats,
+                        onClick = viewModel::openUsageAccessSettings,
+                        statusGranted = permissions.usageAccessGranted,
+                        optional = true
                     )
                     SettingsRow(
                         title = stringResource(R.string.settings_overlay_permission),
@@ -187,9 +198,17 @@ fun SettingsScreen(
                         optional = true
                     )
                 }
-                if (permissions.accessibilityEnabled) {
+                val withoutAccessibility = permissions.usageAccessGranted && !permissions.accessibilityEnabled
+                if (!withoutAccessibility) {
                     SettingsSection(title = stringResource(R.string.settings_section_banks)) {
                         SettingsRow(
+                            title = stringResource(R.string.settings_bank_mode),
+                            subtitle = stringResource(R.string.settings_bank_mode_summary),
+                            icon = Icons.Outlined.AccountBalance,
+                            onClick = { request(ProtectedAction.USAGE_ACCESS) }
+                        )
+                        // Com o acesso ao uso ligado o bloqueio continuaria: não seria uma pausa
+                        if (permissions.accessibilityEnabled && !permissions.usageAccessGranted) SettingsRow(
                             title = stringResource(R.string.settings_pause),
                             subtitle = stringResource(R.string.settings_pause_summary),
                             icon = Icons.Outlined.PauseCircle,
@@ -198,7 +217,9 @@ fun SettingsScreen(
                     }
                 }
                 Text(
-                    stringResource(R.string.settings_bank_apps_note),
+                    stringResource(
+                        if (withoutAccessibility) R.string.settings_bank_mode_on else R.string.settings_bank_apps_note
+                    ),
                     modifier = Modifier.padding(horizontal = 4.dp),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -248,6 +269,16 @@ fun SettingsScreen(
             confirmLabel = stringResource(R.string.settings_recovery_code_generate_confirm),
             onConfirm = {
                 viewModel.generateRecoveryCode()
+                openDialog = null
+            },
+            onDismiss = { openDialog = null }
+        )
+        ProtectedAction.USAGE_ACCESS -> ConfirmDialog(
+            title = stringResource(R.string.settings_bank_mode_confirm),
+            message = stringResource(R.string.settings_bank_mode_message),
+            confirmLabel = stringResource(R.string.settings_bank_mode_action),
+            onConfirm = {
+                viewModel.switchToUsageAccess()
                 openDialog = null
             },
             onDismiss = { openDialog = null }

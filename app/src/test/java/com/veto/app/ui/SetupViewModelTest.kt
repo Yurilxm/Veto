@@ -568,4 +568,17 @@ class SetupViewModelTest {
         viewModel.skipPermissions()
         assertEquals(SetupViewModel.SetupStep.CHOOSE_LOCK_TYPE, viewModel.currentStep.value)
     }
+
+    @Test
+    fun testAcessoAoUsoSubstituiAAcessibilidade() = runTest(testScheduler) {
+        val checker = FakePermissionChecker(overlayGranted = true)
+        val viewModel = createViewModel(checker)
+        viewModel.onNext()
+        viewModel.openUsageAccessSettings()
+        checker.usageAccessGranted = true
+        checker.notifyChange()
+        assertEquals("volta sozinho", 1, checker.returnedToApp)
+        viewModel.onNext()
+        assertEquals(SetupViewModel.SetupStep.CHOOSE_LOCK_TYPE, viewModel.currentStep.value)
+    }
 }

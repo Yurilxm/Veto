@@ -10,7 +10,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  */
 class FakePermissionChecker(
     var accessibilityEnabled: Boolean = false,
-    var overlayGranted: Boolean = false
+    var overlayGranted: Boolean = false,
+    var usageAccessGranted: Boolean = false
 ) : PermissionChecker {
     var accessibilitySettingsOpened = 0
     var overlaySettingsOpened = 0
@@ -18,6 +19,14 @@ class FakePermissionChecker(
     override fun isAccessibilityServiceEnabled(): Boolean = accessibilityEnabled
 
     override fun isOverlayPermissionGranted(): Boolean = overlayGranted
+
+    override fun isUsageAccessGranted(): Boolean = usageAccessGranted
+
+    var usageAccessSettingsOpened = 0
+
+    override fun openUsageAccessSettings() {
+        usageAccessSettingsOpened++
+    }
 
     override fun openAccessibilitySettings() {
         accessibilitySettingsOpened++

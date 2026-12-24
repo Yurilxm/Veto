@@ -14,7 +14,7 @@ Veto is a personal-use Android app blocker (Kotlin, Compose, single `:app` modul
 ./gradlew :app:connectedDebugAndroidTest  # needs a device/emulator
 ./gradlew :app:assembleRelease            # R8 + resource shrinking; needs signing config
 
-adb logcat -s VetoAppMonitor VetoPackageReceiver VetoDeviceAdmin
+adb logcat -s VetoAppMonitor VetoUsageMonitor VetoPackageReceiver VetoDeviceAdmin
 ```
 
 - The Gradle build needs JDK 17 via `JAVA_HOME`. Gradle and AGP versions are kept equal to the `scanner-inteligente` project so both share one cache in `~/.gradle`.
@@ -25,7 +25,7 @@ adb logcat -s VetoAppMonitor VetoPackageReceiver VetoDeviceAdmin
 
 ### Blocking flow
 
-1. `AppMonitorService` (an `AccessibilityService`) forwards `TYPE_WINDOW_STATE_CHANGED` package/class names to `BlockMonitor` and implements its `BlockEnvironment`. It never reads window content; keep it that way (see "Banking apps").
+1. `AppMonitorService` (an `AccessibilityService`) forwards `TYPE_WINDOW_STATE_CHANGED` package/class names to `BlockMonitor`. It never reads window content; keep it that way (see "Banking apps").
 2. `BlockMonitor` (`domain/`, JVM-testable) tracks the foreground app and re-evaluates on every window change. An unlocked app (`VetoRepository.appInUse`, memory only) stays free until the user leaves it: another app, home/Recents (both are launcher events), Veto itself, or screen off. The optional unlock window (`UnlockDuration`) only allows coming back; its expiry never interrupts use. While an app is in use, events from windows that are not activities (bubbles, keyboard) must not count as leaving. There is deliberately no debounce: the old one allowed a bypass by reopening the app within 2s.
 3. `BlockDecisionEngine.decide()` holds all block/allow rules, including the never-block list; the order of its checks is documented in the KDoc. Device-specific protected apps (default dialer, launcher, keyboards) come from `ProtectedApps`.
 4. On `Block`, the service starts `LockOverlayActivity`. Despite the name this is an Activity, not an overlay window. `SYSTEM_ALERT_WINDOW` is required because it exempts the app from Android 10+ Background Activity Launch limits, which otherwise drop `startActivity` silently.
@@ -33,7 +33,9 @@ adb logcat -s VetoAppMonitor VetoPackageReceiver VetoDeviceAdmin
 
 `PendingPermission` means the app is blocked but a permission is missing: the service does not open the lock screen and `MainViewModel.protectionStatus` shows it in the UI. The app must never claim protection is active when it is not.
 
-The system rebinds the accessibility service after boot, so there is no boot receiver. `PackageChangeReceiver` is registered by the service, since Android 8+ does not deliver that broadcast to manifest receivers.
+There are two detection services, never both active: `AppMonitorService` (accessibility events) and `UsageMonitorService` (optional; polls `UsageStatsManager` every 400 ms while the screen is on, through `ForegroundTracker`). `BlockHost` holds everything they share, including `BlockEnvironment`. `VetoApplication.syncUsageMonitor()` derives which one should run from the granted permissions; there is no saved "mode". Accessibility wins when both are granted.
+
+The system rebinds the accessibility service after boot; `StartMonitorReceiver` exists only for `UsageMonitorService`. That service can start and open the lock screen from the background because of `SYSTEM_ALERT_WINDOW`; with `targetSdk` 35+ the service start would also need a visible overlay window or another exemption. `PackageChangeReceiver` is registered by the services, since Android 8+ does not deliver that broadcast to manifest receivers.
 
 ### Persistence
 
@@ -60,7 +62,7 @@ Setup saves only the step name. The credential is written together with the apps
 
 ### Banking apps
 
-Some banking apps refuse to run while any accessibility service is enabled. Veto cannot avoid that and must not try to hide from them. What it can do is keep its footprint small: no window content, no `QUERY_ALL_PACKAGES`, and no `isAccessibilityTool` claim.
+Some banking apps refuse to run while any accessibility service is enabled (confirmed by the user with Itaú). Veto must not try to hide from them. `UsageMonitorService` is the supported answer: accessibility is really off. Do not toggle accessibility when a bank opens: `disableSelf()` exists, but re-enabling needs `WRITE_SECURE_SETTINGS`, so every app would be left unprotected. Keep the footprint small: no window content, no `QUERY_ALL_PACKAGES`, and no `isAccessibilityTool` claim.
 
 ### Testing seams
 

@@ -1,0 +1,184 @@
+package com.veto.app.service
+
+import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.provider.Settings
+import android.util.Log
+import androidx.core.content.ContextCompat
+import com.veto.app.R
+import com.veto.app.VetoApplication
+import com.veto.app.domain.BlockDecision
+import com.veto.app.domain.BlockEnvironment
+import com.veto.app.domain.BlockMonitor
+import com.veto.app.receiver.PackageChangeReceiver
+import com.veto.app.ui.LockOverlayActivity
+import com.veto.app.ui.MainActivity
+import com.veto.app.util.ProtectedApps
+
+/**
+ * Parte comum aos dois serviços que detectam o app aberto ([AppMonitorService] e
+ * [UsageMonitorService]): cria o [BlockMonitor], responde às perguntas dele sobre o
+ * sistema e abre a tela de bloqueio. Usar só na main thread.
+ */
+class BlockHost(
+    private val service: Service,
+    private val tag: String,
+    /** A origem só informa telas de verdade (Activities), nunca bolhas ou avisos. */
+    private val onlyRealScreens: Boolean = false,
+    private val onScreenOn: () -> Unit = {},
+    private val onScreenOff: () -> Unit = {},
+    private val lock: (packageName: String) -> Unit = { openLockScreen(service, tag, it) }
+) : BlockEnvironment {
+    private val app = service.application as VetoApplication
+    private val protectedApps = ProtectedApps(service)
+
+    // Consultados ao iniciar e quando apps mudam: caros demais para cada evento
+    private var protectedCache: Set<String> = emptySet()
+    private var keyboardCache: Set<String> = emptySet()
+    private var homeCache: Set<String> = emptySet()
+
+    /** Registrar os apps abertos é dado sensível: só em builds de depuração. */
+    val isDebuggable = service.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+
+    val monitor = BlockMonitor(
+        repository = app.repository,
+        timeSource = app.clock,
+        environment = this,
+        mainScreenClass = MainActivity::class.java.name,
+        onDecision = ::logDecision
+    )
+
+    private val packageReceiver = PackageChangeReceiver(onPackagesChanged = ::refreshProtectedApps)
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                monitor.onScreenOff()
+                this@BlockHost.onScreenOff()
+                return
+            }
+            if (!service.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+                refreshProtectedApps()
+                monitor.recheck()
+            }
+            onScreenOn()
+        }
+    }
+
+    fun start() {
+        refreshProtectedApps()
+        ContextCompat.registerReceiver(
+            service, packageReceiver, PackageChangeReceiver.FILTER, ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        ContextCompat.registerReceiver(
+            service,
+            screenReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON) // aparelho sem senha não envia USER_PRESENT
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+    }
+
+    fun stop() {
+        service.unregisterReceiver(packageReceiver)
+        service.unregisterReceiver(screenReceiver)
+        app.repository.setAppInUse(null)
+    }
+
+    fun refreshProtectedApps() {
+        protectedCache = protectedApps.all()
+        keyboardCache = protectedApps.keyboards()
+        homeCache = protectedApps.homes()
+    }
+
+    // ------------------------------------------------------------- BlockEnvironment
+
+    override val selfPackage: String get() = service.packageName
+
+    override fun isOverlayGranted(): Boolean = Settings.canDrawOverlays(service)
+
+    override fun protectedPackages(): Set<String> = protectedCache
+
+    override fun isTransientWindow(packageName: String): Boolean =
+        packageName == "android" ||
+            packageName.startsWith(BlockDecision.PREFIXO_PROTEGIDO) ||
+            packageName in keyboardCache ||
+            // Pedido de permissão e "compartilhar" aparecem por cima do app
+            packageName.endsWith(".permissioncontroller") ||
+            packageName == "com.android.intentresolver"
+
+    override fun isAppScreen(packageName: String, className: String?): Boolean {
+        if (onlyRealScreens || packageName in homeCache) return true // home inclui Recentes
+        if (className.isNullOrEmpty()) return false
+        return try {
+            service.packageManager.getActivityInfo(ComponentName(packageName, className), 0)
+            true
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
+        }
+    }
+
+    override fun showLockScreen(packageName: String) = lock(packageName)
+
+    private fun logDecision(packageName: String, decision: BlockDecision) {
+        if (decision is BlockDecision.PendingPermission) {
+            Log.w(tag, "Bloqueio pendente, falta permissão: ${decision.missing}")
+        }
+        if (isDebuggable) Log.d(tag, "$packageName -> $decision")
+    }
+
+    // ------------------------------------------------------------- foreground
+
+    fun startInForeground() {
+        val manager = service.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Monitor de bloqueio", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Mantém o monitoramento de apps bloqueados ativo"
+                setShowBadge(false)
+            }
+        )
+        val notification = Notification.Builder(service, CHANNEL_ID)
+            .setContentTitle("Veto")
+            .setContentText("Monitorando apps bloqueados")
+            .setSmallIcon(R.drawable.ic_notification)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .build()
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                service.startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                service.startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: RuntimeException) {
+            Log.e(tag, "startForeground falhou; o monitoramento continua", e)
+        }
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "veto_monitor"
+        private const val NOTIFICATION_ID = 1
+
+        fun openLockScreen(context: Context, tag: String, packageName: String) {
+            try {
+                context.startActivity(LockOverlayActivity.intent(context, packageName))
+            } catch (e: RuntimeException) {
+                Log.e(tag, "Falha ao abrir a tela de bloqueio", e)
+            }
+        }
+    }
+}

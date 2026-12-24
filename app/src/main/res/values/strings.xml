@@ -131,7 +131,7 @@
     <string name="recovery_code_saved">Já anotei</string>
     <string name="reset_app_confirm_action">Apagar tudo</string>
     <string name="status_off">Desligado</string>
-    <string name="settings_bank_apps_note">Alguns bancos, como o Itaú, podem recusar o acesso com o Veto ligado, mesmo que o app do banco não esteja bloqueado. É uma regra deles, e o Veto não tem como contornar.</string>
+    <string name="settings_bank_apps_note">Alguns bancos, como o Itaú, recusam o acesso enquanto houver um app com Acessibilidade ligada, mesmo que o banco não esteja bloqueado.</string>
     <string name="unlock_duration_on_exit">Ao sair do app</string>
     <string name="unlock_duration_minutes">%1$d min</string>
     <string name="unlock_duration_hours">%1$d h</string>
@@ -144,4 +144,13 @@
     <string name="settings_pause_confirm">Pausar o Veto?</string>
     <string name="settings_pause_action">Pausar</string>
     <string name="settings_pause_message">Nenhum app ficará bloqueado até você ligar a Acessibilidade de novo, pelo aviso na tela inicial do Veto. Se o banco ainda recusar, desligue também Sobrepor a outros apps.</string>
+    <string name="settings_usage_access">Acesso ao uso</string>
+    <string name="settings_usage_access_summary">Detecta o app aberto sem a Acessibilidade</string>
+    <string name="settings_bank_mode">Bloquear sem Acessibilidade</string>
+    <string name="settings_bank_mode_summary">Para usar o banco sem pausar o Veto</string>
+    <string name="settings_bank_mode_confirm">Bloquear sem Acessibilidade?</string>
+    <string name="settings_bank_mode_action">Continuar</string>
+    <string name="settings_bank_mode_message">O Veto passa a usar o Acesso ao uso e desliga a própria Acessibilidade. A tela de bloqueio demora um pouco mais: o app pode aparecer por até 1 segundo. O consumo de bateria sobe um pouco.\n\nSe o Android abrir a tela de Acesso ao uso, ligue o Veto nela.</string>
+    <string name="settings_bank_mode_on">O Veto está bloqueando sem Acessibilidade. Se um banco ainda recusar o acesso, o motivo é outro. Para voltar ao bloqueio imediato, ligue a Acessibilidade.</string>
+    <string name="setup_perm_usage">Usa app de banco? Ligue o Acesso ao uso no lugar</string>
 </resources>

@@ -39,6 +39,7 @@ class SettingsViewModel(
     data class PermissionStatus(
         val accessibilityEnabled: Boolean = false,
         val overlayGranted: Boolean = false,
+        val usageAccessGranted: Boolean = false,
         val deviceAdminActive: Boolean = false,
         val batteryIgnored: Boolean = false
     )
@@ -47,22 +48,50 @@ class SettingsViewModel(
     val permissionStatus = _permissionStatus.asStateFlow()
 
     init {
-        viewModelScope.launch { permissionChecker.changes().collect { refreshPermissionStatus() } }
+        viewModelScope.launch { permissionChecker.changes().collect { readPermissions() } }
     }
 
     /** Desliga de verdade o serviço de acessibilidade. Religar depende do usuário. */
     fun pauseProtection() = permissionChecker.disableAccessibilityService()
 
+    /** O usuário foi ligar o acesso ao uso para deixar de usar a acessibilidade. */
+    private var switchingToUsageAccess = false
+
+    /**
+     * Passa a detectar os apps pelo acesso ao uso. A acessibilidade só é desligada depois
+     * que ele estiver concedido, para os apps não ficarem sem bloqueio no meio da troca.
+     */
+    fun switchToUsageAccess() {
+        if (permissionChecker.isUsageAccessGranted()) {
+            permissionChecker.disableAccessibilityService()
+        } else {
+            switchingToUsageAccess = true
+            permissionChecker.openUsageAccessSettings()
+        }
+    }
+
+    /** A tela está visível de novo: se o usuário não concedeu nada, a troca foi cancelada. */
     fun refreshPermissionStatus() {
+        readPermissions()
+        switchingToUsageAccess = false
+    }
+
+    private fun readPermissions() {
+        if (switchingToUsageAccess && permissionChecker.isUsageAccessGranted()) {
+            switchingToUsageAccess = false
+            permissionChecker.disableAccessibilityService()
+        }
         _permissionStatus.value = PermissionStatus(
             accessibilityEnabled = permissionChecker.isAccessibilityServiceEnabled(),
             overlayGranted = permissionChecker.isOverlayPermissionGranted(),
+            usageAccessGranted = permissionChecker.isUsageAccessGranted(),
             deviceAdminActive = permissionChecker.isDeviceAdminActive(),
             batteryIgnored = permissionChecker.isBatteryOptimizationIgnored()
         )
     }
 
     fun openAccessibilitySettings() = permissionChecker.openAccessibilitySettings()
+    fun openUsageAccessSettings() = permissionChecker.openUsageAccessSettings()
     fun openOverlayPermissionSettings() = permissionChecker.openOverlayPermissionSettings()
     fun openDeviceAdminSettings() = permissionChecker.openDeviceAdminSettings()
     fun openBatteryOptimizationSettings() = permissionChecker.openBatteryOptimizationSettings()

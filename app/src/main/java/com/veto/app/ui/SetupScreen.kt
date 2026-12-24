@@ -239,17 +239,22 @@ private fun PermissionsStep(viewModel: SetupViewModel, error: String?) {
         PermissionCard(
             title = stringResource(R.string.setup_perm_accessibility),
             description = stringResource(R.string.setup_perm_accessibility_desc),
-            granted = permissions.accessibilityEnabled,
+            granted = permissions.canDetectApps,
             onOpen = viewModel::openAccessibilitySettings
         )
+        if (!permissions.canDetectApps) {
+            TextButton(onClick = viewModel::openUsageAccessSettings) {
+                Text(stringResource(R.string.setup_perm_usage))
+            }
+        }
         PermissionCard(
             title = stringResource(R.string.setup_perm_overlay),
             description = stringResource(R.string.setup_perm_overlay_desc),
             granted = permissions.overlayGranted,
             onOpen = viewModel::openOverlayPermissionSettings
         )
-        val allGranted = permissions.accessibilityEnabled && permissions.overlayGranted
-        if (!permissions.accessibilityEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val allGranted = permissions.canDetectApps && permissions.overlayGranted
+        if (!permissions.canDetectApps && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Text(
                 stringResource(R.string.setup_perm_restricted_hint),
                 fontSize = 13.sp,

@@ -83,7 +83,7 @@ class BlockMonitor(
                 unlockWindowUntil = repository.getUnlockWindow(packageName),
                 nowMillis = timeSource.currentTimeMillis(),
                 unlockDurationMinutes = repository.lockConfigFlow.value.unlockDurationMinutes,
-                // Quem entrega os eventos é o próprio serviço de acessibilidade
+                // Se há evento, a detecção está ligada (acessibilidade ou acesso ao uso)
                 accessibilityEnabled = true,
                 overlayGranted = environment.isOverlayGranted(),
                 protectedApps = environment.protectedPackages(),
