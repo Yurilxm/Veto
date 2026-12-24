@@ -102,10 +102,10 @@ class VetoRepositoryTest {
     fun testLockConfigFlowReageAEscrita() = runTest {
         assertEquals(LockType.NONE, repository.observeLockConfig().value.lockType)
 
-        repository.saveLockConfig(LockConfig(lockType = LockType.PATTERN, unlockDurationMinutes = 10))
+        repository.saveLockConfig(LockConfig(lockType = LockType.PATTERN, unlockDurationMinutes = 15))
         val flow = repository.observeLockConfig()
         assertEquals(LockType.PATTERN, flow.value.lockType)
-        assertEquals(10, flow.value.unlockDurationMinutes)
+        assertEquals(15, flow.value.unlockDurationMinutes)
     }
 
     @Test
@@ -185,11 +185,11 @@ class VetoRepositoryTest {
     fun testDuasInstanciasNaoSobrescrevemUmaAOutra() = runTest {
         val outra = novaInstancia()
         repository.saveBlockedApps(setOf("com.a"))
-        outra.updateLockConfig { it.copy(unlockDurationMinutes = 9) }
+        outra.updateLockConfig { it.copy(unlockDurationMinutes = 30) }
 
         val lida = novaInstancia()
         assertEquals(setOf("com.a"), lida.getBlockedApps())
-        assertEquals(9, lida.getLockConfig().unlockDurationMinutes)
+        assertEquals(30, lida.getLockConfig().unlockDurationMinutes)
     }
 
     @Test
@@ -203,7 +203,7 @@ class VetoRepositoryTest {
 
     @Test
     fun testTodosOsCamposDaTravaSobrevivem() = runTest {
-        val config = LockConfig(LockType.PATTERN, "a", "b", "c", "d", "e", "f", 7, 3, 99L, true)
+        val config = LockConfig(LockType.PATTERN, "a", "b", "c", "d", "e", "f", 360, 3, 99L, true)
         repository.saveLockConfig(config)
         assertEquals(config, novaInstancia().getLockConfig())
     }
@@ -245,7 +245,7 @@ class VetoRepositoryTest {
         val lida = novaInstancia()
         assertEquals(false, lida.dataCorrupted.value)
         assertEquals(LockType.PIN, lida.getLockConfig().lockType)
-        assertEquals(1, lida.getLockConfig().unlockDurationMinutes)
+        assertEquals(0, lida.getLockConfig().unlockDurationMinutes)
         assertTrue(lida.isSetupComplete())
     }
 
@@ -264,6 +264,39 @@ class VetoRepositoryTest {
             runBlocking { repository.setUnlockWindow("com.a", System.currentTimeMillis() + 60_000) }
         }
         assertEquals(0L, repository.getUnlockWindow("com.a"))
+    }
+
+    // ------------------------------------------------------------- duração da liberação
+
+    @Test
+    fun testDuracaoDeVersaoAntigaViraAoSair() = runTest {
+        listOf(1 to 0, 10 to 0, 59 to 0, -5 to 0, 5 to 5, 30 to 30, 720 to 720).forEach { (salvo, lido) ->
+            prefs.edit().putString("app_data", "{\"unlockDurationMinutes\":$salvo}").commit()
+            assertEquals(lido, novaInstancia().getLockConfig().unlockDurationMinutes)
+        }
+    }
+
+    @Test
+    fun testLiberarAoSairNaoDeixaNadaGravado() = runTest {
+        repository.unlockApp("com.a", 0)
+        assertEquals("com.a", repository.appInUse.value)
+        assertEquals(0L, repository.getUnlockWindow("com.a"))
+        assertEquals("processo novo pede a credencial", null, novaInstancia().appInUse.value)
+    }
+
+    @Test
+    fun testMudarADuracaoEncerraAsLiberacoes() = runTest {
+        repository.unlockApp("com.a", 720)
+        repository.setUnlockDuration(0)
+        assertEquals(0L, repository.getUnlockWindow("com.a"))
+        assertEquals(0L, novaInstancia().getUnlockWindow("com.a"))
+    }
+
+    @Test
+    fun testFalhaAoGravarNaoMarcaOAppComoLiberado() = runTest {
+        prefs.failCommits = true
+        assertThrows(IOException::class.java) { runBlocking { repository.unlockApp("com.a", 5) } }
+        assertEquals(null, repository.appInUse.value)
     }
 
     private fun novaInstancia() = VetoRepository(mock(Context::class.java), prefs)

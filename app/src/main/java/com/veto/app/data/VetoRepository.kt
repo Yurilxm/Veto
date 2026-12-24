@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.veto.app.model.LockConfig
 import com.veto.app.model.LockType
+import com.veto.app.model.UnlockDuration
 import com.veto.app.util.RealTimeSource
 import com.veto.app.util.TimeSource
 import java.io.IOException
@@ -28,7 +29,7 @@ private data class AppData(
     val patternSalt: String = "",
     val recoveryCodeHash: String = "",
     val recoveryCodeSalt: String = "",
-    val unlockDurationMinutes: Int = 1,
+    val unlockDurationMinutes: Int = UnlockDuration.ON_EXIT,
     val failedAttempts: Int = 0,
     val lockoutUntil: Long = 0,
     val isSetupComplete: Boolean = false,
@@ -43,7 +44,7 @@ private data class AppData(
         patternSalt = patternSalt,
         recoveryCodeHash = recoveryCodeHash,
         recoveryCodeSalt = recoveryCodeSalt,
-        unlockDurationMinutes = unlockDurationMinutes,
+        unlockDurationMinutes = UnlockDuration.normalize(unlockDurationMinutes),
         failedAttempts = failedAttempts,
         lockoutUntil = lockoutUntil,
         isSetupComplete = isSetupComplete
@@ -123,6 +124,14 @@ class VetoRepository(
 
     /** Até quando cada app está liberado (epoch millis de [timeSource]). */
     val unlockWindowsFlow: StateFlow<Map<String, Long>> = _unlockWindowsFlow.asStateFlow()
+
+    private val _appInUse = MutableStateFlow<String?>(null)
+
+    /**
+     * App bloqueado que está aberto e já foi liberado: não volta a ser bloqueado
+     * enquanto o usuário não sair dele. Só em memória: na dúvida, pede a credencial.
+     */
+    val appInUse: StateFlow<String?> = _appInUse.asStateFlow()
 
     private fun readAppData(): AppData {
         val raw = prefs.getString(KEY_APP_DATA, "").orEmpty()
@@ -226,6 +235,7 @@ class VetoRepository(
             _dataCorrupted.value = false
             publish(AppData())
             _unlockWindowsFlow.value = emptyMap()
+            _appInUse.value = null
         }
     }
 
@@ -238,6 +248,31 @@ class VetoRepository(
             json.decodeFromString(windowsSerializer, raw)
         } catch (e: IllegalArgumentException) {
             emptyMap() // ilegível = nada liberado: o app só pede o PIN de novo
+        }
+    }
+
+    /** Credencial aceita: libera o uso atual e, se houver prazo, as voltas ao app até ele vencer. */
+    suspend fun unlockApp(packageName: String, durationMinutes: Int) {
+        if (durationMinutes > 0) {
+            setUnlockWindow(packageName, timeSource.currentTimeMillis() + durationMinutes * 60_000L)
+        }
+        setAppInUse(packageName)
+    }
+
+    fun setAppInUse(packageName: String?) {
+        _appInUse.value = packageName
+    }
+
+    /** Grava a nova duração e encerra as liberações dadas pela regra anterior. */
+    suspend fun setUnlockDuration(minutes: Int) {
+        updateLockConfig { it.copy(unlockDurationMinutes = UnlockDuration.normalize(minutes)) }
+        withContext(ioDispatcher) {
+            synchronized(WRITE_LOCK) {
+                if (!prefs.edit().remove(KEY_UNLOCKED_WINDOWS).commit()) {
+                    throw IOException("Falha ao encerrar as liberações")
+                }
+                _unlockWindowsFlow.value = emptyMap()
+            }
         }
     }
 

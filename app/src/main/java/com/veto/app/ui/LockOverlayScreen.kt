@@ -21,10 +21,8 @@ fun LockOverlayScreen(viewModel: LockOverlayViewModel, onDismiss: () -> Unit) {
     UnlockContent(
         viewModel = viewModel,
         title = stringResource(R.string.lock_screen_title),
-        subtitle = if (config.lockType == LockType.NONE) {
-            stringResource(R.string.lock_none_configured)
-        } else {
-            stringResource(R.string.lock_screen_message, config.unlockDurationMinutes)
-        }
+        subtitle = stringResource(
+            if (config.lockType == LockType.NONE) R.string.lock_none_configured else R.string.lock_screen_message
+        )
     )
 }

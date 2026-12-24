@@ -36,9 +36,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Veto">
 
+        <!-- singleTask: voltar das configurações traz esta tela, sem criar uma segunda
+             cópia, que perderia o que já foi digitado no setup. -->
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

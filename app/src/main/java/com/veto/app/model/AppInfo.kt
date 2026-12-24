@@ -24,7 +24,7 @@ data class LockConfig(
     val patternSalt: String = "",
     val recoveryCodeHash: String = "",
     val recoveryCodeSalt: String = "",
-    val unlockDurationMinutes: Int = 1,
+    val unlockDurationMinutes: Int = UnlockDuration.ON_EXIT,
     val failedAttempts: Int = 0,
     val lockoutUntil: Long = 0,
     val isSetupComplete: Boolean = false

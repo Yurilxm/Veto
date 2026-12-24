@@ -18,13 +18,17 @@ class ProtectedApps(private val context: Context) {
             ?.enabledInputMethodList.orEmpty()
             .mapTo(mutableSetOf()) { it.packageName }
 
+    fun homes(): Set<String> {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return context.packageManager.queryIntentActivities(home, PackageManager.MATCH_DEFAULT_ONLY)
+            .mapTo(mutableSetOf()) { it.activityInfo.packageName }
+    }
+
     fun all(): Set<String> = buildSet {
         addAll(BlockDecision.APPS_PROTEGIDOS)
         add(context.packageName)
         addAll(keyboards())
         context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage?.let(::add)
-        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        context.packageManager.queryIntentActivities(home, PackageManager.MATCH_DEFAULT_ONLY)
-            .forEach { add(it.activityInfo.packageName) }
+        addAll(homes())
     }
 }

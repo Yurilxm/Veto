@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.veto.app.data.VetoRepository
 import com.veto.app.model.AppInfo
 import com.veto.app.util.InstalledAppsSource
+import com.veto.app.util.AppSearch
 import com.veto.app.util.PermissionChecker
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -22,7 +23,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.Normalizer
 
 data class AppBlockedFeedback(
     val appLabel: String,
@@ -120,6 +120,9 @@ class MainViewModel(
 
     init {
         refreshPermissions()
+        permissionChecker?.let { checker ->
+            viewModelScope.launch { checker.changes().collect { refreshPermissions() } }
+        }
     }
 
     /**
@@ -143,24 +146,8 @@ class MainViewModel(
         permissionChecker?.openOverlayPermissionSettings()
     }
 
-    /** Normalizes text for search: lowercase + remove diacritics (accents). */
-    private fun normalizeForSearch(text: String): String =
-        Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
-            .replace(Regex("[\\p{InCombiningDiacriticalMarks}]"), "")
-
     val filteredApps = combine(_apps, blockedApps, debouncedSearchQuery, _selectedTab) { apps, blocked, query, tab ->
-        val normalizedQuery = normalizeForSearch(query)
-        apps.filter { app ->
-            val matchesQuery = normalizedQuery.isBlank() ||
-                normalizeForSearch(app.label).contains(normalizedQuery) ||
-                normalizeForSearch(app.packageName).contains(normalizedQuery)
-            val isBlocked = app.packageName in blocked
-            val matchesTab = when (tab) {
-                AppTab.UNBLOCKED -> !isBlocked
-                AppTab.BLOCKED -> isBlocked
-            }
-            matchesQuery && matchesTab
-        }
+        AppSearch.filter(apps, query).filter { (it.packageName in blocked) == (tab == AppTab.BLOCKED) }
     }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), emptyList())
 
     enum class AppTab {

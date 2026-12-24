@@ -46,6 +46,13 @@ class SettingsViewModel(
     private val _permissionStatus = MutableStateFlow(PermissionStatus())
     val permissionStatus = _permissionStatus.asStateFlow()
 
+    init {
+        viewModelScope.launch { permissionChecker.changes().collect { refreshPermissionStatus() } }
+    }
+
+    /** Desliga de verdade o serviço de acessibilidade. Religar depende do usuário. */
+    fun pauseProtection() = permissionChecker.disableAccessibilityService()
+
     fun refreshPermissionStatus() {
         _permissionStatus.value = PermissionStatus(
             accessibilityEnabled = permissionChecker.isAccessibilityServiceEnabled(),
@@ -95,7 +102,7 @@ class SettingsViewModel(
     }
 
     fun updateUnlockDuration(minutes: Int) = save {
-        repository.updateLockConfig { it.copy(unlockDurationMinutes = minutes.coerceIn(1, 60)) }
+        repository.setUnlockDuration(minutes)
     }
 
     /** O código é sempre gerado pelo app: um escolhido à mão costuma ser fácil de adivinhar. */

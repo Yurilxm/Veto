@@ -8,6 +8,7 @@ import com.veto.app.model.AppInfo
 import com.veto.app.model.LockConfig
 import com.veto.app.model.LockType
 import com.veto.app.model.PatternPoint
+import com.veto.app.util.AppSearch
 import com.veto.app.util.InstalledAppsSource
 import com.veto.app.util.PermissionChecker
 import com.veto.app.util.PinRules
@@ -16,8 +17,11 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -78,6 +82,19 @@ class SetupViewModel(
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
     val apps: StateFlow<List<AppInfo>> = _apps.asStateFlow()
 
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery = _searchQuery.asStateFlow()
+
+    /** Apps que a busca deixa à mostra. A seleção vale também para os escondidos. */
+    val visibleApps: StateFlow<List<AppInfo>> = combine(_apps, _searchQuery, AppSearch::filter)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /**
+     * Permissões de quando o usuário foi às configurações pelo setup, ou null se não
+     * foi. Ao ganhar uma nova, o Veto volta sozinho.
+     */
+    private var beforeSettings: EssentialPermissions? = null
+
     private val _isLoadingApps = MutableStateFlow(false)
     val isLoadingApps = _isLoadingApps.asStateFlow()
 
@@ -101,6 +118,9 @@ class SetupViewModel(
             resumeFrom(repository.getSetupStep())
             _blockedApps.value = repository.getBlockedApps()
             _isHydrated.value = true
+        }
+        permissionChecker?.let { checker ->
+            viewModelScope.launch { checker.changes().collect { onPermissionsChanged(checker) } }
         }
         // "Apagar tudo e recomeçar": o setup volta do zero na mesma sessão
         viewModelScope.launch {
@@ -146,7 +166,13 @@ class SetupViewModel(
         _recoveryCode.value = null
     }
 
+    /** A tela está visível de novo: relê as permissões e encerra a espera por elas. */
     fun refreshPermissions() {
+        beforeSettings = null
+        readPermissions()
+    }
+
+    private fun readPermissions() {
         val checker = permissionChecker ?: return
         _permissions.value = EssentialPermissions(
             accessibilityEnabled = checker.isAccessibilityServiceEnabled(),
@@ -154,12 +180,43 @@ class SetupViewModel(
         )
     }
 
+    private fun onPermissionsChanged(checker: PermissionChecker) {
+        readPermissions()
+        val before = beforeSettings ?: return
+        val now = _permissions.value
+        val granted = (now.accessibilityEnabled && !before.accessibilityEnabled) ||
+            (now.overlayGranted && !before.overlayGranted)
+        // Repete a cada aviso até a tela voltar: o Android pode recusar a primeira tentativa
+        if (granted) checker.returnToApp()
+    }
+
+    fun openAppDetails() {
+        permissionChecker?.openAppDetails()
+    }
+
     fun openAccessibilitySettings() {
+        beforeSettings = _permissions.value
         permissionChecker?.openAccessibilitySettings()
     }
 
     fun openOverlayPermissionSettings() {
+        beforeSettings = _permissions.value
         permissionChecker?.openOverlayPermissionSettings()
+    }
+
+    /** Segue sem as permissões. A tela principal avisa que a proteção está pendente. */
+    fun skipPermissions() {
+        if (_currentStep.value == SetupStep.PERMISSIONS) goTo(SetupStep.CHOOSE_LOCK_TYPE)
+    }
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    /** "Selecionar todos" e "Limpar seleção" agem só sobre o que a busca mostra. */
+    fun setVisibleBlocked(blocked: Boolean) {
+        val visible = visibleApps.value.mapTo(mutableSetOf()) { it.packageName }
+        setBlockedApps(if (blocked) _blockedApps.value + visible else _blockedApps.value - visible)
     }
 
     fun selectLockType(type: LockType) {
@@ -289,6 +346,7 @@ class SetupViewModel(
     private fun loadApps() {
         viewModelScope.launch {
             _isLoadingApps.value = true
+            _searchQuery.value = ""
             try {
                 _apps.value = withContext(backgroundDispatcher) { installedApps.load() }
             } catch (e: RuntimeException) {

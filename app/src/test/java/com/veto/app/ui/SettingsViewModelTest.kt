@@ -6,6 +6,7 @@ import com.veto.app.data.VetoRepository
 import com.veto.app.model.LockConfig
 import com.veto.app.model.LockType
 import com.veto.app.model.PatternPoint
+import com.veto.app.model.UnlockDuration
 import com.veto.app.util.SecurityUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -77,11 +78,20 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun prazoFicaEntre1E60() {
-        listOf(0 to 1, 1 to 1, 30 to 30, 60 to 60, 999 to 60).forEach { (pedido, salvo) ->
-            viewModel.updateUnlockDuration(pedido)
-            assertEquals(salvo, config.unlockDurationMinutes)
+    fun todasAsOpcoesDeDuracaoSaoSalvas() {
+        assertEquals(listOf(0, 5, 15, 30, 60, 300, 360, 720), UnlockDuration.OPTIONS)
+        UnlockDuration.OPTIONS.forEach {
+            viewModel.updateUnlockDuration(it)
+            assertEquals(it, config.unlockDurationMinutes)
         }
+    }
+
+    @Test
+    fun pausarDesligaAAcessibilidadeEAtualizaOStatus() {
+        checker.accessibilityEnabled = true
+        viewModel.refreshPermissionStatus()
+        viewModel.pauseProtection()
+        assertFalse(viewModel.permissionStatus.value.accessibilityEnabled)
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.veto.app
 
 import com.veto.app.model.LockConfig
 import com.veto.app.model.LockType
+import com.veto.app.model.UnlockDuration
 import com.veto.app.model.PatternPoint
 import com.veto.app.util.SecurityUtils
 import org.junit.Assert.*
@@ -19,7 +20,7 @@ class LockConfigTest {
         assertEquals("", config.patternSalt)
         assertEquals("", config.recoveryCodeHash)
         assertEquals("", config.recoveryCodeSalt)
-        assertEquals(1, config.unlockDurationMinutes)
+        assertEquals(UnlockDuration.ON_EXIT, config.unlockDurationMinutes)
         assertEquals(0, config.failedAttempts)
         assertEquals(0L, config.lockoutUntil)
         assertFalse(config.isSetupComplete)

@@ -16,9 +16,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsScreenTest : ScreenTest() {
+    private val permissions = FakePermissionChecker(accessibilityEnabled = true)
+
     private fun show(type: LockType = LockType.PIN) {
         saveLock(type)
-        val viewModel = SettingsViewModel(repository, FakePermissionChecker(accessibilityEnabled = true))
+        val viewModel = SettingsViewModel(repository, permissions)
         val confirm = PinGateViewModel(repository, clock)
         compose.setContent { Theme { SettingsScreen(viewModel, confirm) {} } }
     }
@@ -28,18 +30,18 @@ class SettingsScreenTest : ScreenTest() {
     @Test
     fun acaoProtegidaSoAbreComACredencialCerta() {
         show()
-        open("Tempo de liberação")
+        open("Pedir de novo")
         waitText("Veto bloqueado")
         typePin("9999")
         waitText("PIN incorreto. Tentativas restantes: 4")
-        assertEquals(0, count("Salvar"))
+        assertEquals(0, count("15 min"))
         tap("Cancelar")
         waitNoText("Veto bloqueado")
-        assertEquals("cancelar não abre a ação", 0, count("Salvar"))
+        assertEquals("cancelar não abre a ação", 0, count("15 min"))
 
-        open("Tempo de liberação")
+        open("Pedir de novo")
         typePin(PIN)
-        waitText("Por quanto tempo o app fica liberado depois do desbloqueio.")
+        waitText("15 min")
     }
 
     @Test
@@ -116,6 +118,31 @@ class SettingsScreenTest : ScreenTest() {
         assertEquals(0, count("Código de recuperação"))
         open("Tipo de bloqueio")
         text("Sem PIN ou padrão, qualquer pessoa abre o Veto e os apps bloqueados.").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun escolherDuracaoMostraEGuardaAOpcao() {
+        show(LockType.NONE)
+        text("Ao sair do app").assertIsDisplayed()
+        open("Pedir de novo")
+        listOf("5 min", "15 min", "30 min", "1 h", "5 h", "6 h").forEach { text(it).assertExists() }
+        text("12 h").performScrollTo().performClick()
+        waitFor { repository.lockConfigFlow.value.unlockDurationMinutes == 720 }
+        waitText("12 h")
+        assertEquals("diálogo fechou", 0, count("5 min"))
+    }
+
+    @Test
+    fun pausarParaOBancoPedeCredencialESomeDepois() {
+        show()
+        open("Pausar o Veto")
+        waitText("Veto bloqueado")
+        typePin(PIN)
+        waitText("Pausar o Veto?")
+        assertTrue("nada muda antes de confirmar", permissions.accessibilityEnabled)
+        tap("Pausar")
+        waitNoText("Pausar o Veto")
+        assertFalse(permissions.accessibilityEnabled)
     }
 
     private fun pinValido(pin: String) =

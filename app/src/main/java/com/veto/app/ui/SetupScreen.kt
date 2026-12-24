@@ -3,6 +3,7 @@ package com.veto.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.os.PersistableBundle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -68,6 +70,7 @@ import com.veto.app.model.AppInfo
 import com.veto.app.model.LockType
 import com.veto.app.model.PatternPoint
 import com.veto.app.ui.SetupViewModel.SetupStep
+import com.veto.app.ui.component.AppSearchField
 import com.veto.app.ui.component.ErrorText
 import com.veto.app.ui.component.LockBadge
 import com.veto.app.ui.component.PatternGrid
@@ -229,7 +232,10 @@ private fun PermissionsStep(viewModel: SetupViewModel, error: String?) {
         onPauseOrDispose { }
     }
 
-    StepLayout(stringResource(R.string.setup_permissions_title)) {
+    StepLayout(
+        stringResource(R.string.setup_permissions_title),
+        stringResource(R.string.setup_permissions_subtitle)
+    ) {
         PermissionCard(
             title = stringResource(R.string.setup_perm_accessibility),
             description = stringResource(R.string.setup_perm_accessibility_desc),
@@ -242,19 +248,26 @@ private fun PermissionsStep(viewModel: SetupViewModel, error: String?) {
             granted = permissions.overlayGranted,
             onOpen = viewModel::openOverlayPermissionSettings
         )
-        if (!permissions.accessibilityEnabled) {
+        val allGranted = permissions.accessibilityEnabled && permissions.overlayGranted
+        if (!permissions.accessibilityEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Text(
                 stringResource(R.string.setup_perm_restricted_hint),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            TextButton(onClick = viewModel::openAppDetails) {
+                Text(stringResource(R.string.setup_perm_open_app_details))
+            }
         }
-        ErrorText(error)
+        if (error != null) ErrorText(error)
         PrimaryButton(
             stringResource(R.string.btn_avancar),
             viewModel::onNext,
-            enabled = permissions.accessibilityEnabled && permissions.overlayGranted
+            enabled = allGranted
         )
+        if (!allGranted) {
+            TextButton(onClick = viewModel::skipPermissions) { Text(stringResource(R.string.setup_perm_skip)) }
+        }
     }
 }
 
@@ -408,25 +421,31 @@ private fun copySensitive(context: Context, code: String) {
 @Composable
 private fun SelectAppsStep(viewModel: SetupViewModel, error: String?) {
     val blockedApps by viewModel.blockedApps.collectAsState()
-    val apps by viewModel.apps.collectAsState()
+    val apps by viewModel.visibleApps.collectAsState()
+    val query by viewModel.searchQuery.collectAsState()
     val isLoading by viewModel.isLoadingApps.collectAsState()
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 24.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         StepTitle(stringResource(R.string.select_apps_title), stringResource(R.string.select_apps_subtitle))
+        AppSearchField(query = query, onQueryChange = viewModel::setSearchQuery)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { viewModel.setBlockedApps(apps.mapTo(mutableSetOf()) { it.packageName }) }) {
+            TextButton(onClick = { viewModel.setVisibleBlocked(true) }) {
                 Text(stringResource(R.string.select_all))
             }
-            TextButton(onClick = { viewModel.setBlockedApps(emptySet()) }) {
+            TextButton(onClick = { viewModel.setVisibleBlocked(false) }) {
                 Text(stringResource(R.string.select_none))
             }
         }
         if (isLoading) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
+            }
+        } else if (apps.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.no_apps_found), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {

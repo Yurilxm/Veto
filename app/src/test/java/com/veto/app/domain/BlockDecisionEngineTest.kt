@@ -195,4 +195,13 @@ class BlockDecisionEngineTest {
                 assertEquals(BlockDecision.Allow(BlockDecision.Allow.Reason.APP_PROTEGIDO), decision)
             }
     }
+
+    @Test
+    fun `app em uso segue livre com o prazo vencido, mas so se estiver liberado`() {
+        fun decide(inUse: Boolean) = BlockDecisionEngine.decide(
+            BlockRequest("com.a", "com.veto.app", setOf("com.a"), 5, 10, 0, true, true, inUse = inUse)
+        )
+        assertEquals(BlockDecision.Allow(BlockDecision.Allow.Reason.EM_USO), decide(true))
+        assertEquals(BlockDecision.Block("com.a", 0), decide(false))
+    }
 }

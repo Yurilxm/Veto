@@ -25,6 +25,8 @@ sealed interface BlockDecision {
             PROPRIO_APP,
             APP_PROTEGIDO,
             NAO_BLOQUEADO,
+            /** Já liberado e ainda aberto: não interrompe, mesmo com o prazo vencido. */
+            EM_USO,
             JANELA_DE_LIBERACAO_ATIVA
         }
     }
@@ -77,7 +79,9 @@ data class BlockRequest(
     /** Permissão de overlay concedida? Sem ela o Android 10+ bloqueia o BAL. */
     val overlayGranted: Boolean,
     /** Pacotes protegidos deste aparelho, além de [BlockDecision.APPS_PROTEGIDOS]. */
-    val protectedApps: Set<String> = emptySet()
+    val protectedApps: Set<String> = emptySet(),
+    /** O usuário já liberou este app e não saiu dele desde então? */
+    val inUse: Boolean = false
 )
 
 object BlockDecisionEngine {
@@ -87,7 +91,7 @@ object BlockDecisionEngine {
      * 1. Sanidade do pacote (vazio/própio/protegido) — sem custo de IO.
      * 2. Está na lista de bloqueados? (se não, libera imediatamente)
      * 3. Permissões essenciais — pendência SÓ importa para app bloqueado.
-     * 4. Janela de liberação ativa — o usuário já liberou este app.
+     * 4. Já liberado: app em uso ou dentro da janela de liberação.
      * 5. Bloqueia.
      */
     fun decide(request: BlockRequest): BlockDecision {
@@ -122,6 +126,9 @@ object BlockDecisionEngine {
             return BlockDecision.PendingPermission(pending)
         }
 
+        if (request.inUse) {
+            return BlockDecision.Allow(BlockDecision.Allow.Reason.EM_USO)
+        }
         if (request.nowMillis < request.unlockWindowUntil) {
             return BlockDecision.Allow(BlockDecision.Allow.Reason.JANELA_DE_LIBERACAO_ATIVA)
         }

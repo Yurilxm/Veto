@@ -494,4 +494,78 @@ class SetupViewModelTest {
         viewModel.toggleBlockedApp("com.a"); viewModel.onNext()
         advanceUntilIdle()
     }
+
+    // --- Busca na escolha de apps ---
+
+    private fun kotlinx.coroutines.test.TestScope.naEscolhaDeApps(): SetupViewModel {
+        installed = { listOf(AppInfo("com.itau", "Itaú"), AppInfo("com.gallery", "Fotos"), AppInfo("com.zap", "WhatsApp")) }
+        val viewModel = createViewModel()
+        viewModel.selectLockType(LockType.PIN)
+        viewModel.updatePin("1234"); viewModel.onNext()
+        viewModel.updateConfirmPin("1234"); viewModel.onNext()
+        viewModel.onNext()
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    @Test
+    fun testBuscaFiltraPorNomeOuPacote() = runTest(testScheduler) {
+        val viewModel = naEscolhaDeApps()
+        listOf(
+            "" to 3, "  " to 3, "itau" to 1, "ITAÚ" to 1, "gallery" to 1, " whats " to 1, "com." to 3, "nada" to 0
+        ).forEach { (busca, quantos) ->
+            viewModel.setSearchQuery(busca)
+            assertEquals("busca '$busca'", quantos, viewModel.visibleApps.value.size)
+        }
+    }
+
+    @Test
+    fun testBuscaNaoPerdeASelecaoESelecionarTodosAgeNosVisiveis() = runTest(testScheduler) {
+        val viewModel = naEscolhaDeApps()
+        viewModel.toggleBlockedApp("com.zap")
+        viewModel.setSearchQuery("fotos")
+        viewModel.setVisibleBlocked(true)
+        assertEquals(setOf("com.zap", "com.gallery"), viewModel.blockedApps.value)
+        viewModel.setVisibleBlocked(false)
+        assertEquals(setOf("com.zap"), viewModel.blockedApps.value)
+
+        viewModel.onNext(); advanceUntilIdle()
+        assertEquals("salva o que a busca escondia", setOf("com.zap"), repository.getBlockedApps())
+    }
+
+    // --- Permissões guiadas ---
+
+    @Test
+    fun testConcederNasConfiguracoesTrazOVetoDeVolta() = runTest(testScheduler) {
+        val checker = FakePermissionChecker()
+        val viewModel = createViewModel(checker)
+        viewModel.onNext()
+
+        checker.accessibilityEnabled = true
+        checker.notifyChange()
+        assertTrue("estado em tempo real", viewModel.permissions.value.accessibilityEnabled)
+        assertEquals("não partiu do setup: não puxa a tela", 0, checker.returnedToApp)
+
+        viewModel.openOverlayPermissionSettings()
+        checker.notifyChange() // mudança sem concessão
+        assertEquals(0, checker.returnedToApp)
+        checker.overlayGranted = true
+        checker.notifyChange()
+        checker.notifyChange()
+        assertEquals("insiste até a tela voltar", 2, checker.returnedToApp)
+
+        viewModel.refreshPermissions() // tela visível
+        checker.notifyChange()
+        assertEquals("depois disso não puxa mais", 2, checker.returnedToApp)
+    }
+
+    @Test
+    fun testPodeSeguirSemPermissoes() = runTest(testScheduler) {
+        val viewModel = createViewModel(FakePermissionChecker())
+        viewModel.skipPermissions()
+        assertEquals("só vale na etapa de permissões", SetupViewModel.SetupStep.WELCOME, viewModel.currentStep.value)
+        viewModel.onNext()
+        viewModel.skipPermissions()
+        assertEquals(SetupViewModel.SetupStep.CHOOSE_LOCK_TYPE, viewModel.currentStep.value)
+    }
 }

@@ -3,8 +3,11 @@ package com.veto.app.ui
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.veto.app.model.AppInfo
 import com.veto.app.model.LockType
 import com.veto.app.ui.theme.Theme
@@ -75,14 +78,15 @@ class SetupScreenTest : ScreenTest() {
     @Test
     fun semPermissoesNaoAvancaEConcederLiberaOBotao() {
         permissions.accessibilityEnabled = false
-        val viewModel = show()
+        show()
         next()
         text("Avançar").performScrollTo().assertIsNotEnabled()
-        text("Abrir configurações").performClick()
+        text("Abrir configurações").performScrollTo().performClick()
         assertEquals(1, permissions.accessibilitySettingsOpened)
 
         permissions.accessibilityEnabled = true
-        viewModel.refreshPermissions()
+        permissions.notifyChange()
+        waitNoText("Fazer isso depois")
         text("Avançar").performScrollTo().assertIsEnabled()
     }
 
@@ -97,5 +101,41 @@ class SetupScreenTest : ScreenTest() {
         icon("Voltar").performClick()
         icon("Voltar").performClick()
         text("Bem-vindo ao Veto").assertIsDisplayed()
+    }
+
+    @Test
+    fun podeDeixarAsPermissoesParaDepois() {
+        permissions.overlayGranted = false
+        show()
+        next()
+        text("Fazer isso depois").performScrollTo().performClick()
+        text("Como você quer desbloquear?").assertIsDisplayed()
+    }
+
+    @Test
+    fun buscaNaEscolhaDeApps() {
+        show()
+        next()
+        next()
+        tap("PIN numérico")
+        typePin(PIN)
+        typePin(PIN)
+        waitText("Copiar código")
+        next()
+        waitText("Alpha")
+        tap("Beta")
+        text("Buscar app").performTextInput("ALPHA")
+        waitNoText("Beta")
+        icon("Limpar busca").performClick()
+        waitText("Beta")
+
+        text("Buscar app").performTextInput("com.beta") // pelo pacote
+        waitNoText("Alpha")
+        text("Beta").assertIsOn()
+        text("com.beta").performTextReplacement("zzz")
+        waitText("Nenhum app por aqui")
+        tap("Concluir")
+        waitFor { repository.setupCompleteFlow.value }
+        assertEquals(setOf("com.beta"), repository.blockedAppsFlow.value)
     }
 }

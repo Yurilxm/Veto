@@ -22,10 +22,10 @@
     <string name="setup_welcome_desc2">• Ao abrir um deles, o Veto pede seu PIN ou padrão.</string>
     <string name="setup_welcome_desc3">• Tudo fica neste aparelho: sem conta e sem internet.</string>
     <string name="setup_permissions_title">Permissões necessárias</string>
-    <string name="setup_perm_accessibility">Acessibilidade</string>
-    <string name="setup_perm_accessibility_desc">Avisa o Veto quando um app é aberto.</string>
-    <string name="setup_perm_overlay">Sobrepor a outros apps</string>
-    <string name="setup_perm_overlay_desc">Permite mostrar a tela de bloqueio.</string>
+    <string name="setup_perm_accessibility">1. Acessibilidade</string>
+    <string name="setup_perm_accessibility_desc">Avisa o Veto quando um app é aberto. Toque em Veto na lista (às vezes em “Apps baixados”) e ligue.</string>
+    <string name="setup_perm_overlay">2. Sobrepor a outros apps</string>
+    <string name="setup_perm_overlay_desc">Permite mostrar a tela de bloqueio. Ache o Veto na lista e ligue.</string>
     <string name="setup_perm_status_granted">Concedida</string>
     <string name="setup_perm_status_pending">Pendente</string>
     <string name="setup_perm_action">Abrir configurações</string>
@@ -72,7 +72,7 @@
 
     <!-- Bloqueio -->
     <string name="lock_screen_title">App bloqueado</string>
-    <string name="lock_screen_message">Desbloqueie para usar por %1$d min</string>
+    <string name="lock_screen_message">Confirme que é você para usar</string>
     <string name="lock_screen_locked_out">Muitas tentativas. Tente de novo em %1$s</string>
     <string name="lock_screen_use_recovery">Usar código de recuperação</string>
     <string name="lock_screen_recovery_hint">Digite o código de recuperação</string>
@@ -101,10 +101,8 @@
     <string name="change_lock_new_pattern">Desenhe o novo padrão</string>
     <string name="change_lock_confirm_pattern">Desenhe de novo para confirmar</string>
     <string name="change_lock_pattern_mismatch">Os padrões não coincidem</string>
-    <string name="settings_unlock_duration">Tempo de liberação</string>
-    <string name="settings_unlock_duration_summary">%1$d min após desbloquear</string>
-    <string name="settings_unlock_duration_dialog_summary">Por quanto tempo o app fica liberado depois do desbloqueio.</string>
-    <string name="settings_unlock_duration_value">%1$d min</string>
+    <string name="settings_unlock_duration">Pedir de novo</string>
+    <string name="settings_unlock_duration_dialog_summary">Quem está usando o app nunca é interrompido. Com um prazo, dá para sair e voltar sem o PIN até ele acabar, contando do desbloqueio.</string>
     <string name="settings_recovery_code">Código de recuperação</string>
     <string name="settings_recovery_code_summary">Trocar o código usado se esquecer o PIN</string>
     <string name="settings_recovery_code_dialog_summary">O código atual deixará de funcionar.</string>
@@ -124,7 +122,7 @@
 
     <!-- Acrescentados nas correções -->
     <string name="setup_data_corrupted">Os dados salvos do Veto estavam ilegíveis e o bloqueio foi desligado. Configure de novo para voltar a proteger seus apps.</string>
-    <string name="setup_perm_restricted_hint">Se o Android avisar que a configuração é restrita, abra Informações do app do Veto, toque nos três pontos e escolha “Permitir configurações restritas”.</string>
+    <string name="setup_perm_restricted_hint">Apareceu “Configuração restrita”? Abra as informações do app, toque nos três pontos e em “Permitir configurações restritas”. Depois, tente de novo.</string>
     <string name="feedback_save_failed">Não foi possível salvar. Tente de novo.</string>
     <string name="settings_save">Salvar</string>
     <string name="change_lock_none_warning">Sem PIN ou padrão, qualquer pessoa abre o Veto e os apps bloqueados.</string>
@@ -133,5 +131,17 @@
     <string name="recovery_code_saved">Já anotei</string>
     <string name="reset_app_confirm_action">Apagar tudo</string>
     <string name="status_off">Desligado</string>
-    <string name="settings_bank_apps_note">Alguns apps de banco recusam abrir enquanto houver um serviço de acessibilidade ligado. É uma regra deles: se acontecer, desligue a Acessibilidade do Veto antes de usar o banco. O bloqueio dos outros apps fica suspenso até você religar.</string>
+    <string name="settings_bank_apps_note">Alguns bancos, como o Itaú, podem recusar o acesso com o Veto ligado, mesmo que o app do banco não esteja bloqueado. É uma regra deles, e o Veto não tem como contornar.</string>
+    <string name="unlock_duration_on_exit">Ao sair do app</string>
+    <string name="unlock_duration_minutes">%1$d min</string>
+    <string name="unlock_duration_hours">%1$d h</string>
+    <string name="setup_permissions_subtitle">O Android só deixa você ligar, na tela dele. O Veto volta sozinho a cada passo.</string>
+    <string name="setup_perm_open_app_details">Informações do app</string>
+    <string name="setup_perm_skip">Fazer isso depois</string>
+    <string name="settings_section_banks">Apps de banco</string>
+    <string name="settings_pause">Pausar o Veto</string>
+    <string name="settings_pause_summary">Desliga a Acessibilidade para usar o banco</string>
+    <string name="settings_pause_confirm">Pausar o Veto?</string>
+    <string name="settings_pause_action">Pausar</string>
+    <string name="settings_pause_message">Nenhum app ficará bloqueado até você ligar a Acessibilidade de novo, pelo aviso na tela inicial do Veto. Se o banco ainda recusar, desligue também Sobrepor a outros apps.</string>
 </resources>

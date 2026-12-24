@@ -6,6 +6,7 @@ import com.veto.app.data.VetoRepository
 import com.veto.app.model.LockConfig
 import com.veto.app.model.LockType
 import com.veto.app.model.PatternPoint
+import com.veto.app.model.UnlockDuration
 import com.veto.app.util.SecurityUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -244,5 +245,21 @@ class UnlockViewModelTest {
         assertFalse(vm.unlocked.value)
         vm.tryPin("5678")
         assertTrue(vm.unlocked.value)
+    }
+
+    @Test
+    fun semPrazoLiberaSoOUsoAtual() {
+        savePin()
+        runBlocking { repository.setUnlockDuration(UnlockDuration.ON_EXIT) }
+        overlay().tryPin("1234")
+        assertEquals("com.x", repository.appInUse.value)
+        assertEquals(0L, repository.getUnlockWindow("com.x"))
+    }
+
+    @Test
+    fun abrirOVetoNaoLiberaNenhumApp() {
+        savePin()
+        gate().tryPin("1234")
+        assertNull(repository.appInUse.value)
     }
 }

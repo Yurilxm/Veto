@@ -25,7 +25,7 @@ class UnlockScreenTest : ScreenTest() {
     fun pinCertoFechaATelaELiberaOApp() {
         saveLock(LockType.PIN) { it.copy(unlockDurationMinutes = 5) }
         showLockScreen()
-        text("Desbloqueie para usar por 5 min").assertIsDisplayed()
+        text("Confirme que é você para usar").assertIsDisplayed()
         typePin(PIN)
         waitFor { dismissed == 1 }
         assertEquals(clock.currentTimeMillis() + 300_000, repository.getUnlockWindow("com.beta"))

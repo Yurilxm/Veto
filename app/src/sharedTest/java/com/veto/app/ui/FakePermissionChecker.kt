@@ -1,6 +1,8 @@
 package com.veto.app.ui
 
 import com.veto.app.util.PermissionChecker
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 /**
  * PermissionChecker fake para testes JVM: as flags são mutáveis para simular
@@ -32,4 +34,28 @@ class FakePermissionChecker(
     override fun openDeviceAdminSettings() = Unit
 
     override fun openBatteryOptimizationSettings() = Unit
+
+    var appDetailsOpened = 0
+    var returnedToApp = 0
+    private val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+
+    /** O sistema avisou que uma permissão mudou. */
+    fun notifyChange() {
+        changes.tryEmit(Unit)
+    }
+
+    override fun openAppDetails() {
+        appDetailsOpened++
+    }
+
+    override fun changes(): Flow<Unit> = changes
+
+    override fun returnToApp() {
+        returnedToApp++
+    }
+
+    override fun disableAccessibilityService() {
+        accessibilityEnabled = false
+        notifyChange()
+    }
 }

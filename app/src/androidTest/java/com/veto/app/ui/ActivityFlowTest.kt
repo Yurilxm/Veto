@@ -18,7 +18,6 @@ import com.veto.app.util.SecurityUtils
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -67,7 +66,7 @@ class ActivityFlowTest {
             compose.onNodeWithContentDescription("Confirmar").performClick()
             compose.waitUntil(10_000) { scenario.state == Lifecycle.State.DESTROYED }
         }
-        assertTrue(app.repository.getUnlockWindow(TARGET) > app.clock.currentTimeMillis())
+        assertEquals(TARGET, app.repository.appInUse.value)
     }
 
     @Test

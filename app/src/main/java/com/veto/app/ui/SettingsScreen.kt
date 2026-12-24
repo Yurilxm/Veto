@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -38,8 +39,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,7 +48,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,7 +60,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -71,13 +68,13 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.veto.app.R
 import com.veto.app.model.LockType
 import com.veto.app.model.PatternPoint
+import com.veto.app.model.UnlockDuration
 import com.veto.app.ui.component.PatternGrid
 import com.veto.app.ui.theme.VetoBackground
 import com.veto.app.util.PinRules
-import kotlin.math.roundToInt
 
 /** Ações que exigem confirmar a credencial atual antes de abrir. */
-private enum class ProtectedAction { LOCK_TYPE, DURATION, RECOVERY_CODE, RESET }
+private enum class ProtectedAction { LOCK_TYPE, DURATION, RECOVERY_CODE, PAUSE, RESET }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -146,7 +143,7 @@ fun SettingsScreen(
                     )
                     SettingsRow(
                         title = stringResource(R.string.settings_unlock_duration),
-                        subtitle = stringResource(R.string.settings_unlock_duration_summary, config.unlockDurationMinutes),
+                        subtitle = unlockDurationLabel(config.unlockDurationMinutes),
                         icon = Icons.Outlined.Timer,
                         onClick = { request(ProtectedAction.DURATION) }
                     )
@@ -189,6 +186,16 @@ fun SettingsScreen(
                         statusGranted = permissions.deviceAdminActive,
                         optional = true
                     )
+                }
+                if (permissions.accessibilityEnabled) {
+                    SettingsSection(title = stringResource(R.string.settings_section_banks)) {
+                        SettingsRow(
+                            title = stringResource(R.string.settings_pause),
+                            subtitle = stringResource(R.string.settings_pause_summary),
+                            icon = Icons.Outlined.PauseCircle,
+                            onClick = { request(ProtectedAction.PAUSE) }
+                        )
+                    }
                 }
                 Text(
                     stringResource(R.string.settings_bank_apps_note),
@@ -241,6 +248,16 @@ fun SettingsScreen(
             confirmLabel = stringResource(R.string.settings_recovery_code_generate_confirm),
             onConfirm = {
                 viewModel.generateRecoveryCode()
+                openDialog = null
+            },
+            onDismiss = { openDialog = null }
+        )
+        ProtectedAction.PAUSE -> ConfirmDialog(
+            title = stringResource(R.string.settings_pause_confirm),
+            message = stringResource(R.string.settings_pause_message),
+            confirmLabel = stringResource(R.string.settings_pause_action),
+            onConfirm = {
+                viewModel.pauseProtection()
                 openDialog = null
             },
             onDismiss = { openDialog = null }
@@ -392,45 +409,43 @@ private fun SettingsRow(
     }
 }
 
+/** Rótulo da opção: "Ao sair", "15 min", "5 h". */
+@Composable
+private fun unlockDurationLabel(minutes: Int): String = when {
+    minutes == UnlockDuration.ON_EXIT -> stringResource(R.string.unlock_duration_on_exit)
+    minutes < 60 -> stringResource(R.string.unlock_duration_minutes, minutes)
+    else -> stringResource(R.string.unlock_duration_hours, minutes / 60)
+}
+
+/** Tocar numa opção já salva. */
 @Composable
 private fun UnlockDurationDialog(
     currentDuration: Int,
     onConfirm: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var duration by remember { mutableIntStateOf(currentDuration) }
-    val colors = MaterialTheme.colorScheme
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_unlock_duration)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(stringResource(R.string.settings_unlock_duration_dialog_summary))
-                Slider(
-                    value = duration.toFloat(),
-                    onValueChange = { duration = it.roundToInt() },
-                    valueRange = 1f..30f,
-                    steps = 28,
-                    colors = SliderDefaults.colors(
-                        thumbColor = colors.primary,
-                        activeTrackColor = colors.primary,
-                        inactiveTrackColor = colors.onSurfaceVariant.copy(alpha = 0.3f)
-                    )
-                )
-                Text(stringResource(R.string.settings_unlock_duration_value, duration), textAlign = TextAlign.Center, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.settings_unlock_duration_dialog_summary), Modifier.padding(bottom = 8.dp))
+                UnlockDuration.OPTIONS.forEach { minutes ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(minutes == currentDuration, role = Role.RadioButton) { onConfirm(minutes) }
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = minutes == currentDuration, onClick = null)
+                        Text(unlockDurationLabel(minutes), fontSize = 16.sp)
+                    }
+                }
             }
         },
-        confirmButton = {
-            Button(onClick = { onConfirm(duration) }) {
-                Text(stringResource(R.string.ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.dialog_cancel))
-            }
-        }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dialog_cancel)) } }
     )
 }
 
