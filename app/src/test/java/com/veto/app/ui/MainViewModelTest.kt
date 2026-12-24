@@ -1,9 +1,5 @@
 package com.veto.app.ui
 
-import android.content.Context
-import android.content.Intent
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import com.veto.app.data.VetoRepository
 import com.veto.app.model.AppInfo
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,7 +21,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.kotlin.wheneverBlocking
@@ -41,9 +36,10 @@ class MainViewModelTest {
     private val testScheduler = TestCoroutineScheduler()
     private val testDispatcher = UnconfinedTestDispatcher(testScheduler)
     private lateinit var mockRepository: VetoRepository
-    private lateinit var mockContext: Context
-    private lateinit var mockPackageManager: PackageManager
     private lateinit var fakeChecker: FakePermissionChecker
+
+    /** Apps "instalados"; o teste pode trocar a lista ou fazê-la falhar. */
+    private var installed: () -> List<AppInfo> = { listOf(AppInfo("com.alpha", "Alpha"), AppInfo("com.beta", "Beta")) }
 
     /** Set "persistido" que o repositório mockado expõe — mutável pelo teste. */
     private val blockedAppsFlow = MutableStateFlow<Set<String>>(emptySet())
@@ -52,25 +48,9 @@ class MainViewModelTest {
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         mockRepository = mock(VetoRepository::class.java)
-        mockContext = mock(Context::class.java)
-        mockPackageManager = mock(PackageManager::class.java)
         fakeChecker = FakePermissionChecker()
 
-        // Apps instalados: A e B têm launcher; C não (não aparece na lista)
-        val infoA = ApplicationInfo().apply { packageName = "com.alpha" }
-        val infoB = ApplicationInfo().apply { packageName = "com.beta" }
-        val infoC = ApplicationInfo().apply { packageName = "com.sem.launcher" }
-
-        `when`(mockContext.packageManager).thenReturn(mockPackageManager)
-        `when`(mockPackageManager.getInstalledApplications(anyInt()))
-            .thenReturn(listOf(infoA, infoB, infoC))
-        `when`(mockPackageManager.getLaunchIntentForPackage("com.alpha")).thenReturn(Intent())
-        `when`(mockPackageManager.getLaunchIntentForPackage("com.beta")).thenReturn(Intent())
-        `when`(mockPackageManager.getApplicationLabel(infoA)).thenReturn("Alpha")
-        `when`(mockPackageManager.getApplicationLabel(infoB)).thenReturn("Beta")
         `when`(mockRepository.observeBlockedApps()).thenReturn(blockedAppsFlow)
-        // getApplicationIcon: unstubbed devolve null; loadAppIcon captura a
-        // exceção e devolve null (app sem ícone) — caminho também coberto.
     }
 
     @After
@@ -82,7 +62,7 @@ class MainViewModelTest {
         checker: FakePermissionChecker? = fakeChecker
     ): MainViewModel {
         val safeChecker = checker
-        return MainViewModel(mockRepository, mockContext, safeChecker, testDispatcher)
+        return MainViewModel(mockRepository, { installed() }, safeChecker, testDispatcher).also { it.refreshApps() }
     }
 
     // ------------------------------------------------------------------ busca
@@ -253,5 +233,44 @@ class MainViewModelTest {
         viewModel.openOverlayPermissionSettings()
         assertEquals(1, fakeChecker.accessibilitySettingsOpened)
         assertEquals(1, fakeChecker.overlaySettingsOpened)
+    }
+
+    // ------------------------------------------------------------------ lista de apps
+
+    @Test
+    fun testAppInstaladoDepoisApareceAoVoltarParaATela() = runTest(testScheduler) {
+        val viewModel = createViewModel()
+        installed = { listOf(AppInfo("com.novo", "Novo")) }
+        viewModel.refreshApps()
+        advanceUntilIdle()
+        assertEquals(listOf("com.novo"), viewModel.apps.value.map { it.packageName })
+    }
+
+    @Test
+    fun testFalhaAoListarMostraErroEPermiteTentarDeNovo() = runTest(testScheduler) {
+        val normal = installed
+        installed = { throw RuntimeException("Package manager has died") }
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        assertEquals("Não foi possível carregar os apps.", viewModel.error.value)
+        assertFalse(viewModel.isLoading.value)
+
+        installed = normal
+        viewModel.refreshApps()
+        advanceUntilIdle()
+        assertEquals(null, viewModel.error.value)
+    }
+
+    @Test
+    fun testFalhaAoSalvarBloqueioAvisa() = runTest(testScheduler) {
+        wheneverBlocking { mockRepository.toggleAppBlocked("com.alpha") }.thenAnswer { throw java.io.IOException() }
+        val viewModel = createViewModel()
+        var avisos = 0
+        val job = viewModel.saveFailed.onEach { avisos++ }.launchIn(this)
+        advanceUntilIdle() // assina antes da emissão
+        viewModel.toggleAppBlocked(AppInfo("com.alpha", "Alpha"))
+        advanceUntilIdle()
+        assertEquals(1, avisos)
+        job.cancel()
     }
 }

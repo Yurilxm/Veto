@@ -3,9 +3,15 @@ package com.veto.app.data
 import android.content.Context
 import com.veto.app.model.LockConfig
 import com.veto.app.model.LockType
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -137,15 +143,12 @@ class VetoRepositoryTest {
     }
 
     @Test
-    fun testPruneRemoveSomenteAsExpiradas() = runTest {
+    fun testNovaLiberacaoDescartaAsExpiradas() = runTest {
         val now = System.currentTimeMillis()
         repository.setUnlockWindow("com.expirada", now - 1000)
         repository.setUnlockWindow("com.valida", now + 300_000)
 
-        repository.pruneUnlockWindows()
-
-        assertEquals(0L, repository.getUnlockWindow("com.expirada"))
-        assertEquals(now + 300_000, repository.getUnlockWindow("com.valida"))
+        assertEquals(setOf("com.valida"), repository.unlockWindowsFlow.value.keys)
     }
 
     @Test
@@ -155,4 +158,85 @@ class VetoRepositoryTest {
         val novo = VetoRepository(mock(Context::class.java), prefs)
         assertEquals(until, novo.getUnlockWindow("com.a"))
     }
+
+    @Test
+    fun testJanelasIlegiveisNaoLiberamNada() = runTest {
+        prefs.edit().putString("unlocked_windows", "lixo").commit()
+        assertEquals(0L, novaInstancia().getUnlockWindow("com.a"))
+    }
+
+    @Test
+    fun testResetApagaLiberacoes() = runTest {
+        repository.setUnlockWindow("com.a", System.currentTimeMillis() + 600_000)
+        repository.clearAllData()
+        assertEquals(0L, repository.getUnlockWindow("com.a"))
+    }
+
+    // ------------------------------------------------------------- concorrência e falhas
+
+    @Test
+    fun testTogglesConcorrentesNaoPerdemEscrita() = runBlocking {
+        (1..200).map { launch(Dispatchers.IO) { repository.toggleAppBlocked("app$it") } }.joinAll()
+        assertEquals(200, repository.getBlockedApps().size)
+        assertEquals(200, novaInstancia().getBlockedApps().size)
+    }
+
+    @Test
+    fun testDuasInstanciasNaoSobrescrevemUmaAOutra() = runTest {
+        val outra = novaInstancia()
+        repository.saveBlockedApps(setOf("com.a"))
+        outra.updateLockConfig { it.copy(unlockDurationMinutes = 9) }
+
+        val lida = novaInstancia()
+        assertEquals(setOf("com.a"), lida.getBlockedApps())
+        assertEquals(9, lida.getLockConfig().unlockDurationMinutes)
+    }
+
+    @Test
+    fun testCompleteSetupGravaTravaEAppsJuntos() = runTest {
+        repository.completeSetup(LockConfig(lockType = LockType.PIN), setOf("com.a"))
+        val lida = novaInstancia()
+        assertTrue(lida.isSetupComplete())
+        assertEquals(LockType.PIN, lida.getLockConfig().lockType)
+        assertEquals(setOf("com.a"), lida.getBlockedApps())
+    }
+
+    @Test
+    fun testTodosOsCamposDaTravaSobrevivem() = runTest {
+        val config = LockConfig(LockType.PATTERN, "a", "b", "c", "d", "e", "f", 7, 3, 99L, true)
+        repository.saveLockConfig(config)
+        assertEquals(config, novaInstancia().getLockConfig())
+    }
+
+    @Test
+    fun testFalhaDeGravacaoLancaENaoMudaOEstado() = runTest {
+        repository.saveBlockedApps(setOf("com.a"))
+        prefs.failCommits = true
+        assertThrows(IOException::class.java) { runBlocking { repository.toggleAppBlocked("com.b") } }
+        assertEquals(setOf("com.a"), repository.getBlockedApps())
+    }
+
+    @Test
+    fun testTipoDeTravaDesconhecidoNaoDerrubaEAvisa() = runTest {
+        val original = "{\"lockType\":\"FACE\"}"
+        prefs.edit().putString("app_data", original).commit()
+
+        val lida = novaInstancia()
+        assertTrue(lida.dataCorrupted.value)
+        assertEquals(LockType.NONE, lida.getLockConfig().lockType)
+
+        // O conteúdo original continua guardado mesmo após novas gravações
+        lida.saveBlockedApps(setOf("com.a"))
+        assertEquals(original, prefs.getString("app_data_corrompido", null))
+    }
+
+    @Test
+    fun testRemoverAppDesinstalado() = runTest {
+        repository.saveBlockedApps(setOf("com.a", "com.b"))
+        repository.removeBlockedApp("com.a")
+        repository.removeBlockedApp("com.inexistente")
+        assertEquals(setOf("com.b"), repository.getBlockedApps())
+    }
+
+    private fun novaInstancia() = VetoRepository(mock(Context::class.java), prefs)
 }

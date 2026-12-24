@@ -1,12 +1,6 @@
 package com.veto.app.ui
 
-import android.content.Context
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.veto.app.data.VetoRepository
@@ -14,36 +8,31 @@ import com.veto.app.model.AppInfo
 import com.veto.app.model.LockConfig
 import com.veto.app.model.LockType
 import com.veto.app.model.PatternPoint
+import com.veto.app.util.InstalledAppsSource
+import com.veto.app.util.PermissionChecker
+import com.veto.app.util.PinRules
 import com.veto.app.util.SecurityUtils
+import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Checador de permissões do sistema — injetado pela MainActivity (facilita testes). */
-interface PermissionChecker {
-    fun isAccessibilityServiceEnabled(): Boolean
-    fun isOverlayPermissionGranted(): Boolean
-    fun openAccessibilitySettings()
-    fun openOverlayPermissionSettings()
-}
-
+/**
+ * Configuração inicial. PIN, padrão e código ficam só em memória até o fim: se o
+ * processo morrer no meio, o setup volta à etapa em que eles são criados.
+ */
 class SetupViewModel(
     private val repository: VetoRepository,
-    private val context: Context,
+    private val installedApps: InstalledAppsSource,
     private val permissionChecker: PermissionChecker? = null,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    /** Listagem de apps e PBKDF2: fora da main thread. */
+    private val backgroundDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
-    private val _lockType = MutableStateFlow<LockType>(LockType.NONE)
+    private val _lockType = MutableStateFlow(LockType.NONE)
     val lockType = _lockType.asStateFlow()
 
     private val _pin = MutableStateFlow("")
@@ -61,14 +50,13 @@ class SetupViewModel(
     private val _recoveryCode = MutableStateFlow<String?>(null)
     val recoveryCode = _recoveryCode.asStateFlow()
 
-    private val _recoveryCodeConfirmed = MutableStateFlow(false)
-    val recoveryCodeConfirmed = _recoveryCodeConfirmed.asStateFlow()
-
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
 
-    private val _isSetupComplete = MutableStateFlow(false)
-    val isSetupComplete = _isSetupComplete.asStateFlow()
+    val isSetupComplete: StateFlow<Boolean> = repository.setupCompleteFlow
+
+    /** Os dados anteriores estavam ilegíveis: a tela explica por que o setup reapareceu. */
+    val dataCorrupted: StateFlow<Boolean> = repository.dataCorrupted
 
     private val _isHydrated = MutableStateFlow(false)
     val isHydrated = _isHydrated.asStateFlow()
@@ -76,8 +64,6 @@ class SetupViewModel(
     private val _currentStep = MutableStateFlow(SetupStep.WELCOME)
     val currentStep = _currentStep.asStateFlow()
 
-    // Status das permissões essenciais (acessibilidade + overlay), lido ao
-    // entrar na etapa PERMISSIONS e ao voltar das configurações do sistema.
     data class EssentialPermissions(
         val accessibilityEnabled: Boolean = false,
         val overlayGranted: Boolean = false
@@ -89,12 +75,13 @@ class SetupViewModel(
     private val _blockedApps = MutableStateFlow<Set<String>>(emptySet())
     val blockedApps = _blockedApps.asStateFlow()
 
-    // Apps list with icons for SELECT_APPS screen (mirrors MainViewModel logic)
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
     val apps: StateFlow<List<AppInfo>> = _apps.asStateFlow()
 
     private val _isLoadingApps = MutableStateFlow(false)
     val isLoadingApps = _isLoadingApps.asStateFlow()
+
+    private var isSaving = false
 
     enum class SetupStep {
         WELCOME,
@@ -105,9 +92,58 @@ class SetupViewModel(
         DRAW_PATTERN,
         CONFIRM_PATTERN,
         SHOW_RECOVERY_CODE,
-        CONFIRM_RECOVERY_CODE,
         SELECT_APPS,
         COMPLETE
+    }
+
+    init {
+        viewModelScope.launch {
+            resumeFrom(repository.getSetupStep())
+            _blockedApps.value = repository.getBlockedApps()
+            _isHydrated.value = true
+        }
+        // "Apagar tudo e recomeçar": o setup volta do zero na mesma sessão
+        viewModelScope.launch {
+            var wasComplete = false
+            repository.setupCompleteFlow.collect { complete ->
+                if (wasComplete && !complete) restart()
+                wasComplete = complete
+            }
+        }
+    }
+
+    private fun resumeFrom(savedStep: String) {
+        val step = when (SetupStep.entries.firstOrNull { it.name == savedStep }) {
+            SetupStep.WELCOME -> SetupStep.WELCOME
+            SetupStep.PERMISSIONS -> SetupStep.PERMISSIONS
+            SetupStep.ENTER_PIN, SetupStep.CONFIRM_PIN -> SetupStep.ENTER_PIN
+            SetupStep.DRAW_PATTERN, SetupStep.CONFIRM_PATTERN -> SetupStep.DRAW_PATTERN
+            // As demais dependem de credencial que se perdeu com o processo
+            else -> SetupStep.CHOOSE_LOCK_TYPE
+        }
+        _lockType.value = when (step) {
+            SetupStep.ENTER_PIN -> LockType.PIN
+            SetupStep.DRAW_PATTERN -> LockType.PATTERN
+            else -> LockType.NONE
+        }
+        _currentStep.value = step
+        refreshPermissions()
+    }
+
+    private fun restart() {
+        clearCredentials()
+        _lockType.value = LockType.NONE
+        _blockedApps.value = emptySet()
+        _currentStep.value = SetupStep.WELCOME
+        _error.value = null
+    }
+
+    private fun clearCredentials() {
+        _pin.value = ""
+        _confirmPin.value = ""
+        _pattern.value = emptyList()
+        _confirmPattern.value = emptyList()
+        _recoveryCode.value = null
     }
 
     fun refreshPermissions() {
@@ -127,12 +163,12 @@ class SetupViewModel(
     }
 
     fun selectLockType(type: LockType) {
+        clearCredentials()
         _lockType.value = type
-        _error.value = null
         when (type) {
-            LockType.PIN -> { _currentStep.value = SetupStep.ENTER_PIN; saveCurrentStep() }
-            LockType.PATTERN -> { _currentStep.value = SetupStep.DRAW_PATTERN; saveCurrentStep() }
-            LockType.NONE -> {}
+            LockType.PIN -> goTo(SetupStep.ENTER_PIN)
+            LockType.PATTERN -> goTo(SetupStep.DRAW_PATTERN)
+            LockType.NONE -> _error.value = null
         }
     }
 
@@ -146,6 +182,10 @@ class SetupViewModel(
         _error.value = null
     }
 
+    fun editPin(edit: (String) -> String) = updatePin(edit(_pin.value))
+
+    fun editConfirmPin(edit: (String) -> String) = updateConfirmPin(edit(_confirmPin.value))
+
     fun updatePattern(pattern: List<PatternPoint>) {
         _pattern.value = pattern
         _error.value = null
@@ -156,287 +196,169 @@ class SetupViewModel(
         _error.value = null
     }
 
-    fun confirmRecoveryCode(confirmed: Boolean) {
-        _recoveryCodeConfirmed.value = confirmed
-    }
-
     fun onNext() {
         _error.value = null
         when (_currentStep.value) {
             SetupStep.WELCOME -> {
-                _currentStep.value = SetupStep.PERMISSIONS
                 refreshPermissions()
-                saveCurrentStep()
+                goTo(SetupStep.PERMISSIONS)
             }
             SetupStep.PERMISSIONS -> {
-                // As duas permissões são ESSENCIAIS para o bloqueio funcionar:
-                // - Acessibilidade: detecta o app em primeiro plano.
-                // - Overlay (desenhar sobre outros apps): isenta o Veto das
-                //   restrições de Background Activity Launch (Android 10+),
-                //   permitindo abrir a tela de bloqueio a partir do serviço.
-                val p = _permissions.value
-                if (!p.accessibilityEnabled || !p.overlayGranted) {
+                val granted = _permissions.value
+                if (granted.accessibilityEnabled && granted.overlayGranted) {
+                    goTo(SetupStep.CHOOSE_LOCK_TYPE)
+                } else {
                     _error.value = "Conceda as duas permissões para o bloqueio funcionar"
-                    return
                 }
-                _error.value = null
-                _currentStep.value = SetupStep.CHOOSE_LOCK_TYPE
-                saveCurrentStep()
             }
-            SetupStep.ENTER_PIN -> {
-                if (_pin.value.length !in 4..8) {
+            SetupStep.CHOOSE_LOCK_TYPE -> Unit // avança por selectLockType()
+            SetupStep.ENTER_PIN ->
+                if (PinRules.isValid(_pin.value)) {
+                    _confirmPin.value = ""
+                    goTo(SetupStep.CONFIRM_PIN)
+                } else {
                     _error.value = "O PIN deve ter entre 4 e 8 dígitos"
-                    return
                 }
-                _currentStep.value = SetupStep.CONFIRM_PIN
-                saveCurrentStep()
-            }
-            SetupStep.CONFIRM_PIN -> {
-                if (_pin.value != _confirmPin.value) {
+            SetupStep.CONFIRM_PIN ->
+                if (PinRules.isValid(_pin.value) && _pin.value == _confirmPin.value) {
+                    showRecoveryCode()
+                } else {
+                    _confirmPin.value = ""
                     _error.value = "Os PINs não coincidem"
-                    return
                 }
-                generateRecoveryCode()
-                _currentStep.value = SetupStep.SHOW_RECOVERY_CODE
-                saveCurrentStep()
-            }
-            SetupStep.DRAW_PATTERN -> {
-                if (_pattern.value.size < 4) {
+            SetupStep.DRAW_PATTERN ->
+                if (_pattern.value.size >= PatternPoint.MIN_PATTERN_SIZE) {
+                    _confirmPattern.value = emptyList()
+                    goTo(SetupStep.CONFIRM_PATTERN)
+                } else {
                     _error.value = "O padrão deve ter pelo menos 4 pontos"
-                    return
                 }
-                _currentStep.value = SetupStep.CONFIRM_PATTERN
-                saveCurrentStep()
-            }
-            SetupStep.CONFIRM_PATTERN -> {
-                if (_pattern.value != _confirmPattern.value) {
+            SetupStep.CONFIRM_PATTERN ->
+                if (_pattern.value.isNotEmpty() && _pattern.value == _confirmPattern.value) {
+                    showRecoveryCode()
+                } else {
+                    _confirmPattern.value = emptyList()
                     _error.value = "Os padrões não coincidem"
-                    return
                 }
-                generateRecoveryCode()
-                _currentStep.value = SetupStep.SHOW_RECOVERY_CODE
-                saveCurrentStep()
-            }
             SetupStep.SHOW_RECOVERY_CODE -> {
-                // Fluxo simplificado: a etapa de confirmação obrigatória
-                // (checkbox) foi removida — a tela de exibição do código já
-                // traz um aviso discreto e um botão de copiar.
-                _currentStep.value = SetupStep.SELECT_APPS
-                saveCurrentStep()
-                loadApps() // Carrega apps com ícones ao entrar na tela de seleção
+                goTo(SetupStep.SELECT_APPS)
+                loadApps()
             }
-            SetupStep.CONFIRM_RECOVERY_CODE -> {
-                // Mantido por compatibilidade com estados persistidos antigos:
-                // agora apenas avança, sem exigir o checkbox.
-                _currentStep.value = SetupStep.SELECT_APPS
-                saveCurrentStep()
-                loadApps() // Carrega apps com ícones ao entrar na tela de seleção
-            }
-            SetupStep.SELECT_APPS -> {
+            SetupStep.SELECT_APPS ->
                 if (_blockedApps.value.isEmpty()) {
                     _error.value = "Selecione pelo menos um aplicativo"
-                    return
+                } else {
+                    completeSetup()
                 }
-                completeSetup()
-            }
-            else -> {}
+            SetupStep.COMPLETE -> Unit
         }
     }
 
-    private fun saveCurrentStep() {
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.saveSetupStep(_currentStep.value.name)
+    fun onBack() {
+        val previous = when (_currentStep.value) {
+            SetupStep.PERMISSIONS -> SetupStep.WELCOME
+            SetupStep.CHOOSE_LOCK_TYPE -> SetupStep.PERMISSIONS
+            SetupStep.ENTER_PIN, SetupStep.DRAW_PATTERN -> SetupStep.CHOOSE_LOCK_TYPE
+            SetupStep.CONFIRM_PIN -> SetupStep.ENTER_PIN
+            SetupStep.CONFIRM_PATTERN -> SetupStep.DRAW_PATTERN
+            SetupStep.SHOW_RECOVERY_CODE -> SetupStep.CHOOSE_LOCK_TYPE
+            SetupStep.SELECT_APPS -> SetupStep.SHOW_RECOVERY_CODE
+            SetupStep.WELCOME, SetupStep.COMPLETE -> return
         }
+        if (previous == SetupStep.PERMISSIONS) refreshPermissions()
+        goTo(previous)
     }
 
-    private fun loadBlockedApps() {
+    private fun goTo(step: SetupStep) {
+        _error.value = null
+        _currentStep.value = step
         viewModelScope.launch {
             try {
-                // Lê um StateFlow em memória: rápido e sem risco de bloquear
-                // a main thread, então não precisa de Dispatchers.IO.
-                _blockedApps.value = repository.getBlockedApps()
-            } catch (e: Exception) {
-                _blockedApps.value = emptySet()
+                repository.saveSetupStep(step.name)
+            } catch (e: IOException) {
+                Log.w(TAG, "Etapa do setup não foi salva", e) // só afeta a retomada
             }
         }
     }
 
-    /** Carrega a lista de apps com ícones para a tela SELECT_APPS. */
+    private fun showRecoveryCode() {
+        if (_recoveryCode.value == null) _recoveryCode.value = SecurityUtils.generateRecoveryCode()
+        goTo(SetupStep.SHOW_RECOVERY_CODE)
+    }
+
     private fun loadApps() {
-        viewModelScope.launch(ioDispatcher) {
+        viewModelScope.launch {
             _isLoadingApps.value = true
             try {
-                val pm = context.packageManager
-                val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
-                val appInfos = mutableListOf<AppInfo>()
-
-                for (app in apps) {
-                    if (isLauncherApp(pm, app.packageName)) {
-                        val label = pm.getApplicationLabel(app).toString()
-                        val icon = loadAppIcon(pm, app.packageName)
-                        appInfos.add(AppInfo(app.packageName, label, icon))
-                    }
-                }
-
-                appInfos.sortBy { it.label.lowercase() }
-                _apps.value = appInfos
-            } catch (e: Exception) {
-                _apps.value = emptyList()
+                _apps.value = withContext(backgroundDispatcher) { installedApps.load() }
+            } catch (e: RuntimeException) {
+                // O PackageManager lança RuntimeException se a resposta for grande demais
+                Log.e(TAG, "Falha ao listar os apps", e)
+                _error.value = "Não foi possível listar os apps. Volte e tente de novo."
             } finally {
                 _isLoadingApps.value = false
             }
         }
     }
 
-    private fun isLauncherApp(pm: PackageManager, packageName: String): Boolean {
-        val intent = pm.getLaunchIntentForPackage(packageName)
-        return intent != null
-    }
-
-    private fun loadAppIcon(pm: PackageManager, packageName: String): ImageBitmap? {
-        return try {
-            val drawable = pm.getApplicationIcon(packageName)
-            if (drawable is BitmapDrawable) {
-                drawable.bitmap.asImageBitmap()
-            } else {
-                val bitmap = Bitmap.createBitmap(
-                    drawable.intrinsicWidth,
-                    drawable.intrinsicHeight,
-                    Bitmap.Config.ARGB_8888
-                )
-                val canvas = android.graphics.Canvas(bitmap)
-                drawable.setBounds(0, 0, canvas.width, canvas.height)
-                drawable.draw(canvas)
-                bitmap.asImageBitmap()
-            }
-        } catch (e: Exception) {
-            null
-        }
-    }
-
     fun toggleBlockedApp(packageName: String) {
-        val updated = _blockedApps.value.toMutableSet().apply {
-            if (packageName in this) remove(packageName) else add(packageName)
-        }
-        _blockedApps.value = updated
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.saveBlockedApps(updated)
-        }
+        val current = _blockedApps.value
+        setBlockedApps(if (packageName in current) current - packageName else current + packageName)
     }
 
+    /** Só é gravado ao concluir, junto com a trava: antes disso não haveria PIN para pedir. */
     fun setBlockedApps(apps: Set<String>) {
         _blockedApps.value = apps
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.saveBlockedApps(apps)
-        }
-    }
-
-    private fun generateRecoveryCode() {
-        val code = SecurityUtils.generateRecoveryCode()
-        _recoveryCode.value = code
+        _error.value = null
     }
 
     private fun completeSetup() {
-        viewModelScope.launch {
-            val config = when (_lockType.value) {
-                LockType.PIN -> {
-                    val (pinHash, salt) = SecurityUtils.hashPin(_pin.value)
-                    val (recoveryHash, recoverySalt) = SecurityUtils.hashRecoveryCode(_recoveryCode.value!!)
-                    LockConfig(
-                        lockType = LockType.PIN,
-                        pinHash = pinHash,
-                        pinSalt = salt,
-                        patternHash = "",
-                        patternSalt = "",
-                        unlockDurationMinutes = 1,
-                        recoveryCodeHash = recoveryHash,
-                        recoveryCodeSalt = recoverySalt,
-                        failedAttempts = 0,
-                        lockoutUntil = 0,
-                        isSetupComplete = true   // <-- persistido antes de navegar
-                    )
-                }
-                LockType.PATTERN -> {
-                    val (patternHash, patternSalt) = SecurityUtils.hashPattern(_pattern.value)
-                    val (recoveryHash, recoverySalt) = SecurityUtils.hashRecoveryCode(_recoveryCode.value!!)
-                    LockConfig(
-                        lockType = LockType.PATTERN,
-                        pinHash = "",
-                        pinSalt = "",
-                        patternHash = patternHash,
-                        patternSalt = patternSalt,
-                        unlockDurationMinutes = 1,
-                        recoveryCodeHash = recoveryHash,
-                        recoveryCodeSalt = recoverySalt,
-                        failedAttempts = 0,
-                        lockoutUntil = 0,
-                        isSetupComplete = true   // <-- persistido antes de navegar
-                    )
-                }
-                else -> LockConfig(
-                    lockType = LockType.NONE,
-                    pinHash = "",
-                    pinSalt = "",
-                    patternHash = "",
-                    patternSalt = "",
-                    unlockDurationMinutes = 1,
-                    recoveryCodeHash = "",
-                    recoveryCodeSalt = "",
-                    failedAttempts = 0,
-                    lockoutUntil = 0,
-                    isSetupComplete = false
-                )
-            }
-            repository.saveLockConfig(config)   // gravação atômica: commit() já concluído
-            _isSetupComplete.value = true
-            _currentStep.value = SetupStep.COMPLETE
+        if (isSaving) return
+        val type = _lockType.value
+        val pin = _pin.value
+        val pattern = _pattern.value
+        val code = _recoveryCode.value
+        val hasCredential = when (type) {
+            LockType.PIN -> PinRules.isValid(pin)
+            LockType.PATTERN -> pattern.size >= PatternPoint.MIN_PATTERN_SIZE
+            LockType.NONE -> false
         }
-    }
-
-    init {
-        // Hidrata o estado persistido ao criar o ViewModel, para que
-        // a reabertura do app não reabra o setup desnecessariamente.
+        if (!hasCredential || code == null) {
+            goTo(SetupStep.CHOOSE_LOCK_TYPE)
+            _error.value = "Crie seu PIN ou padrão para concluir"
+            return
+        }
+        isSaving = true
         viewModelScope.launch {
             try {
-                val config = repository.getLockConfig()
-                if (config != null) {
-                    _lockType.value = config.lockType
-                    _isSetupComplete.value = config.isSetupComplete
-                    // Restaura a etapa escolhida (PIN/padrão) para que
-                    // a caixinha não "suma" ao reabrir o setup
-                    try {
-                        _currentStep.value = SetupStep.valueOf(repository.getSetupStep())
-                    } catch (e: Exception) {
-                        _currentStep.value = SetupStep.CHOOSE_LOCK_TYPE
+                val config = withContext(backgroundDispatcher) {
+                    val (recoveryHash, recoverySalt) = SecurityUtils.hashRecoveryCode(code)
+                    val base = LockConfig(
+                        lockType = type,
+                        recoveryCodeHash = recoveryHash,
+                        recoveryCodeSalt = recoverySalt
+                    )
+                    if (type == LockType.PIN) {
+                        val (hash, salt) = SecurityUtils.hashPin(pin)
+                        base.copy(pinHash = hash, pinSalt = salt)
+                    } else {
+                        val (hash, salt) = SecurityUtils.hashPattern(pattern)
+                        base.copy(patternHash = hash, patternSalt = salt)
                     }
                 }
-                loadBlockedApps()
-            } catch (e: Exception) {
-                _error.value = "Não foi possível carregar a configuração salva"
+                repository.completeSetup(config, _blockedApps.value)
+                clearCredentials()
+                _currentStep.value = SetupStep.COMPLETE
+            } catch (e: IOException) {
+                Log.e(TAG, "Falha ao salvar o setup", e)
+                _error.value = "Não foi possível salvar. Tente de novo."
             } finally {
-                _isHydrated.value = true
+                isSaving = false
             }
         }
     }
 
-    fun onBack() {
-        when (_currentStep.value) {
-            SetupStep.PERMISSIONS -> _currentStep.value = SetupStep.WELCOME
-            SetupStep.CHOOSE_LOCK_TYPE -> _currentStep.value = SetupStep.PERMISSIONS
-            SetupStep.ENTER_PIN -> _currentStep.value = SetupStep.CHOOSE_LOCK_TYPE
-            SetupStep.CONFIRM_PIN -> _currentStep.value = SetupStep.ENTER_PIN
-            SetupStep.DRAW_PATTERN -> _currentStep.value = SetupStep.CHOOSE_LOCK_TYPE
-            SetupStep.CONFIRM_PATTERN -> _currentStep.value = SetupStep.DRAW_PATTERN
-            SetupStep.SHOW_RECOVERY_CODE -> {
-                when (_lockType.value) {
-                    LockType.PIN -> _currentStep.value = SetupStep.CONFIRM_PIN
-                    LockType.PATTERN -> _currentStep.value = SetupStep.CONFIRM_PATTERN
-                    else -> _currentStep.value = SetupStep.CHOOSE_LOCK_TYPE
-                }
-            }
-            SetupStep.CONFIRM_RECOVERY_CODE -> _currentStep.value = SetupStep.SHOW_RECOVERY_CODE
-            else -> {}
-        }
-        _error.value = null
+    private companion object {
+        const val TAG = "VetoSetup"
     }
 }

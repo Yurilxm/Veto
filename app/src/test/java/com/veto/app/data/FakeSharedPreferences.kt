@@ -15,6 +15,9 @@ class FakeSharedPreferences : SharedPreferences {
 
     private val lock = Any()
 
+    /** Simula falha de disco: commit() devolve false e nada é gravado. */
+    var failCommits = false
+
     private inner class FakeEditor : SharedPreferences.Editor {
         private val staged = HashMap<String, Any?>()
         private var clearPending = false
@@ -60,6 +63,7 @@ class FakeSharedPreferences : SharedPreferences {
         }
 
         override fun commit(): Boolean {
+            if (failCommits) return false
             synchronized(lock) {
                 if (clearPending) {
                     map.clear()

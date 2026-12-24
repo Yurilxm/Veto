@@ -41,9 +41,18 @@ sealed interface BlockDecision {
     companion object {
         /** Apps de sistema que NUNCA devem ser bloqueados (brick-proof). */
         val APPS_PROTEGIDOS: Set<String> = setOf(
-            "com.android.phone",
+            "android",
             "com.android.settings",
-            "android"
+            // Telefone e emergência. O discador padrão do aparelho entra também
+            // por BlockRequest.protectedApps; estes cobrem os mais comuns.
+            "com.android.phone",
+            "com.android.server.telecom",
+            "com.android.incallui",
+            "com.android.dialer",
+            "com.google.android.dialer",
+            "com.samsung.android.dialer",
+            "com.samsung.android.incallui",
+            "com.android.emergency"
         )
         const val PREFIXO_PROTEGIDO = "com.android.systemui"
     }
@@ -66,7 +75,9 @@ data class BlockRequest(
     /** Serviço de acessibilidade ativo? Sem ele não há detecção de FG. */
     val accessibilityEnabled: Boolean,
     /** Permissão de overlay concedida? Sem ela o Android 10+ bloqueia o BAL. */
-    val overlayGranted: Boolean
+    val overlayGranted: Boolean,
+    /** Pacotes protegidos deste aparelho, além de [BlockDecision.APPS_PROTEGIDOS]. */
+    val protectedApps: Set<String> = emptySet()
 )
 
 object BlockDecisionEngine {
@@ -88,6 +99,7 @@ object BlockDecisionEngine {
             return BlockDecision.Allow(BlockDecision.Allow.Reason.PROPRIO_APP)
         }
         if (pkg in BlockDecision.APPS_PROTEGIDOS ||
+            pkg in request.protectedApps ||
             pkg.startsWith(BlockDecision.PREFIXO_PROTEGIDO)
         ) {
             return BlockDecision.Allow(BlockDecision.Allow.Reason.APP_PROTEGIDO)

@@ -1,16 +1,13 @@
 package com.veto.app.ui
 
-import android.content.Context
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.veto.app.data.VetoRepository
 import com.veto.app.model.AppInfo
+import com.veto.app.util.InstalledAppsSource
+import com.veto.app.util.PermissionChecker
+import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,6 +21,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.Normalizer
 
 data class AppBlockedFeedback(
@@ -52,7 +50,7 @@ enum class ProtectionStatus {
 
 class MainViewModel(
     private val repository: VetoRepository,
-    private val context: Context,
+    private val installedApps: InstalledAppsSource,
     private val permissionChecker: PermissionChecker? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
@@ -94,6 +92,10 @@ class MainViewModel(
 
     private val _feedback = MutableSharedFlow<AppBlockedFeedback>(extraBufferCapacity = 8)
     val feedback: SharedFlow<AppBlockedFeedback> = _feedback.asSharedFlow()
+
+    /** A troca de bloqueio não foi gravada. */
+    private val _saveFailed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val saveFailed: SharedFlow<Unit> = _saveFailed.asSharedFlow()
 
     /** Permissões essenciais atuais (acessibilidade + overlay). */
     private val _permissions = MutableStateFlow(SetupViewModel.EssentialPermissions())
@@ -165,31 +167,17 @@ class MainViewModel(
         UNBLOCKED, BLOCKED
     }
 
-    init {
-        loadApps()
-    }
-
-    private fun loadApps() {
-        viewModelScope.launch(ioDispatcher) {
-            _isLoading.value = true
+    /** Relê os apps instalados. Chamado a cada retorno à tela. */
+    fun refreshApps() {
+        viewModelScope.launch {
+            _isLoading.value = _apps.value.isEmpty()
             try {
-                val pm = context.packageManager
-                val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
-                val appInfos = mutableListOf<AppInfo>()
-
-                for (app in apps) {
-                    if (isLauncherApp(pm, app.packageName)) {
-                        val label = pm.getApplicationLabel(app).toString()
-                        val icon = loadAppIcon(pm, app.packageName)
-                        appInfos.add(AppInfo(app.packageName, label, icon))
-                    }
-                }
-
-                appInfos.sortBy { it.label.lowercase() }
-                _apps.value = appInfos
+                _apps.value = withContext(ioDispatcher) { installedApps.load() }
                 _error.value = null
-            } catch (e: Exception) {
-                _error.value = "Erro ao carregar apps: ${e.message}"
+            } catch (e: RuntimeException) {
+                // O PackageManager lança RuntimeException se a resposta for grande demais
+                Log.e("VetoMain", "Falha ao listar os apps", e)
+                if (_apps.value.isEmpty()) _error.value = "Não foi possível carregar os apps."
             } finally {
                 _isLoading.value = false
             }
@@ -207,38 +195,13 @@ class MainViewModel(
 
     fun toggleAppBlocked(app: AppInfo) {
         viewModelScope.launch {
-            val isNowBlocked = repository.toggleAppBlocked(app.packageName)
-            _feedback.tryEmit(AppBlockedFeedback(app.label, isNowBlocked))
-        }
-    }
-
-    private fun isLauncherApp(pm: PackageManager, packageName: String): Boolean {
-        val intent = pm.getLaunchIntentForPackage(packageName)
-        return intent != null
-    }
-
-    private fun loadAppIcon(pm: PackageManager, packageName: String): ImageBitmap? {
-        return try {
-            val drawable = pm.getApplicationIcon(packageName)
-            if (drawable is BitmapDrawable) {
-                drawable.bitmap.asImageBitmap()
-            } else {
-                val bitmap = Bitmap.createBitmap(
-                    drawable.intrinsicWidth,
-                    drawable.intrinsicHeight,
-                    Bitmap.Config.ARGB_8888
-                )
-                val canvas = android.graphics.Canvas(bitmap)
-                drawable.setBounds(0, 0, canvas.width, canvas.height)
-                drawable.draw(canvas)
-                bitmap.asImageBitmap()
+            try {
+                val isNowBlocked = repository.toggleAppBlocked(app.packageName)
+                _feedback.tryEmit(AppBlockedFeedback(app.label, isNowBlocked))
+            } catch (e: IOException) {
+                Log.e("VetoMain", "Falha ao salvar o bloqueio", e)
+                _saveFailed.tryEmit(Unit)
             }
-        } catch (e: Exception) {
-            null
         }
-    }
-
-    fun refreshApps() {
-        loadApps()
     }
 }

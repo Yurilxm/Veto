@@ -5,15 +5,12 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// Tema vermelho + grafite — identidade Veto com acabamento "scanner inteligente":
-// - Fundo escuro profundo (quase preto) com gradiente direcional sutil
-// - Superfícies grafite elevadas com borda translúcida iluminada
-// - Vermelho vibrante controlado (não vinho) como acento primário
-// - Hierarquia tipográfica forte, estados ativos bem marcados
-// - Grade quadriculada ultra-sutil (alpha ~0.02) para profundidade tátil
+// Identidade Veto (vermelho) sobre a base do Scanner Inteligente: fundo quase
+// preto, painéis neutros e bordas brancas translúcidas. Branco e cinza para a
+// informação; vermelho só para ação e estado de bloqueio.
 private val DarkColorScheme = darkColorScheme(
     primary = Color(0xFFE53935),           // Vermelho vibrante - acento principal
-    primaryContainer = Color(0xFF4E1414),  // Vermelho profundo - containers ativos
+    primaryContainer = Color(0xFF2A1112),  // Vermelho profundo - containers ativos
     onPrimary = Color(0xFFFFFFFF),
     onPrimaryContainer = Color(0xFFFFCDD2),
     secondary = Color(0xFF8A8A8A),         // Cinza médio - elementos secundários
@@ -28,16 +25,21 @@ private val DarkColorScheme = darkColorScheme(
     errorContainer = Color(0xFF7F1D1D),
     onError = Color(0xFFFFFFFF),
     onErrorContainer = Color(0xFFEF9A9A),
-    background = Color(0xFF08080A),        // Quase preto - base
+    background = Color(0xFF050506),        // Quase preto - base
     onBackground = Color(0xFFFFFFFF),
-    surface = Color(0xFF121214),           // Grafite profundo - surface principal
+    surface = Color(0xFF141416),           // Grafite profundo - surface principal
     onSurface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFF1E1E22),    // Grafite elevado - cards
-    onSurfaceVariant = Color(0xFFB8B8B8),
-    outline = Color(0xFF3A3A3E),           // Borda sutil iluminada
-    outlineVariant = Color(0xFF26262A),    // Borda interna
-    inverseSurface = Color(0xFF1C1B1F),
-    inverseOnSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF1E1E21),    // Grafite elevado - cards
+    onSurfaceVariant = Color(0xFFA8A8AD),
+    outline = Color(0x3DFFFFFF),           // Borda sutil iluminada
+    outlineVariant = Color(0x1FFFFFFF),    // Borda interna
+    surfaceContainerLowest = Color(0xFF0C0C0E),
+    surfaceContainerLow = Color(0xFF141416),
+    surfaceContainer = Color(0xFF18181B),
+    surfaceContainerHigh = Color(0xFF1A1A1D), // Diálogos
+    surfaceContainerHighest = Color(0xFF1E1E21),
+    inverseSurface = Color(0xFFE9E9EB),
+    inverseOnSurface = Color(0xFF141416),
     inversePrimary = Color(0xFFE53935)
 )
 

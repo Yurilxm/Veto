@@ -71,6 +71,11 @@ android {
         compose = true
     }
 
+    testOptions {
+        // android.util.Log não existe na JVM: devolve valor padrão em vez de lançar
+        unitTests.isReturnDefaultValues = true
+    }
+
     packagingOptions {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1,LICENSE,NOTICE}"

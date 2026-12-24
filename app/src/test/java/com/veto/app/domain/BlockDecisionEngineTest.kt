@@ -184,4 +184,15 @@ class BlockDecisionEngineTest {
         )
         assertTrue(decision is BlockDecision.PendingPermission)
     }
+
+    @Test
+    fun `discadores e protegidos do aparelho nunca sao bloqueados`() {
+        listOf("com.google.android.dialer", "com.samsung.android.dialer", "com.android.dialer", "com.oem.discador")
+            .forEach { pkg ->
+                val decision = BlockDecisionEngine.decide(
+                    BlockRequest(pkg, "com.veto.app", setOf(pkg), 0, 1, 1, true, true, setOf("com.oem.discador"))
+                )
+                assertEquals(BlockDecision.Allow(BlockDecision.Allow.Reason.APP_PROTEGIDO), decision)
+            }
+    }
 }

@@ -1,314 +1,318 @@
 package com.veto.app.ui
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AccessibilityNew
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Help
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.text.TextStyle
-import kotlin.math.roundToInt
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.veto.app.R
+import com.veto.app.model.LockType
+import com.veto.app.model.PatternPoint
+import com.veto.app.ui.component.PatternGrid
+import com.veto.app.ui.theme.VetoBackground
+import com.veto.app.util.PinRules
+import kotlin.math.roundToInt
+
+/** Ações que exigem confirmar a credencial atual antes de abrir. */
+private enum class ProtectedAction { LOCK_TYPE, DURATION, RECOVERY_CODE, RESET }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
-    onBackClick: () -> Unit,
-    onOpenAccessibilitySettings: () -> Unit,
-    onOpenOverlaySettings: () -> Unit,
-    onOpenDeviceAdminSettings: () -> Unit,
-    onOpenBatteryOptimizationSettings: () -> Unit,
-    onChangeLockType: () -> Unit,
-    onChangeUnlockDuration: () -> Unit,
-    onChangeRecoveryCode: () -> Unit,
-    onVerifyRecoveryCode: () -> Unit
+    confirmViewModel: PinGateViewModel,
+    onBackClick: () -> Unit
 ) {
-    val lockConfig by viewModel.lockConfig.collectAsState()
-    val unlockDuration by viewModel.unlockDuration.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
+    val config by viewModel.lockConfig.collectAsState()
+    val isSaving by viewModel.isSaving.collectAsState()
     val error by viewModel.error.collectAsState()
-    val showRecoveryDialog by viewModel.showRecoveryDialog.collectAsState()
-    val recoveryCode by viewModel.recoveryCode.collectAsState()
-    val permissionStatus by viewModel.permissionStatus.collectAsState()
+    val newRecoveryCode by viewModel.newRecoveryCode.collectAsState()
+    val permissions by viewModel.permissionStatus.collectAsState()
+    val confirmed by confirmViewModel.unlocked.collectAsState()
 
-    // Refresh do status das permissões a cada onResume (voltar das configurações
-    // do sistema atualiza os badges na hora, sem fechar e reabrir o app).
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshPermissionStatus()
-            }
+    var pending by remember { mutableStateOf<ProtectedAction?>(null) }
+    var openDialog by remember { mutableStateOf<ProtectedAction?>(null) }
+
+    fun request(action: ProtectedAction) {
+        if (config.lockType == LockType.NONE) {
+            openDialog = action
+        } else {
+            confirmViewModel.lock()
+            pending = action
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var showChangeLockTypeDialog by remember { mutableStateOf(false) }
-    var showUnlockDurationDialog by remember { mutableStateOf(false) }
-    var showRecoveryCodeDialog by remember { mutableStateOf(false) }
-    var showVerifyRecoveryCodeDialog by remember { mutableStateOf(false) }
-    var showResetConfirmDialog by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Top
-    ) {
-        TopAppBar(
-            title = { Text(stringResource(R.string.settings_title)) },
-            modifier = Modifier.fillMaxWidth(),
-            navigationIcon = {
-                IconButton(onClick = onBackClick) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.content_description_back))
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = androidx.compose.material3.MaterialTheme.colorScheme.background,
-                titleContentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
-            )
-        )
-
-        if (isLoading) {
-            androidx.compose.material3.CircularProgressIndicator(
-                modifier = Modifier.fillMaxSize().padding(16.dp)
-            )
+    LaunchedEffect(pending, confirmed) {
+        if (pending != null && confirmed) {
+            openDialog = pending
+            pending = null
+            confirmViewModel.lock()
         }
+    }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(16.dp).weight(1f),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            items(count = 1) {
-                // Security Section
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshPermissionStatus()
+        onPauseOrDispose { }
+    }
+
+    VetoBackground {
+        Column(Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.settings_title), fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.content_description_back)
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+            )
+            if (isSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
                 SettingsSection(title = stringResource(R.string.settings_section_security)) {
                     SettingsRow(
                         title = stringResource(R.string.settings_lock_type),
-                        subtitle = stringResource(when (lockConfig?.lockType) {
-                            com.veto.app.model.LockType.PIN -> R.string.settings_lock_type_pin
-                            com.veto.app.model.LockType.PATTERN -> R.string.settings_lock_type_pattern
-                            com.veto.app.model.LockType.NONE -> R.string.settings_lock_type_none
-                            else -> R.string.settings_lock_type_none
-                        }),
-                        icon = Icons.Default.Security,
-                        onClick = { showChangeLockTypeDialog = true }
+                        subtitle = stringResource(lockTypeLabel(config.lockType)),
+                        icon = Icons.Outlined.Lock,
+                        onClick = { request(ProtectedAction.LOCK_TYPE) }
                     )
                     SettingsRow(
                         title = stringResource(R.string.settings_unlock_duration),
-                        subtitle = stringResource(R.string.settings_unlock_duration_summary, unlockDuration),
-                        icon = Icons.Default.LockOpen,
-                        onClick = { showUnlockDurationDialog = true }
+                        subtitle = stringResource(R.string.settings_unlock_duration_summary, config.unlockDurationMinutes),
+                        icon = Icons.Outlined.Timer,
+                        onClick = { request(ProtectedAction.DURATION) }
                     )
-                    SettingsRow(
-                        title = stringResource(R.string.settings_recovery_code),
-                        subtitle = stringResource(R.string.settings_recovery_code_summary),
-                        icon = Icons.Default.Help,
-                        onClick = { showRecoveryCodeDialog = true }
-                    )
+                    if (config.lockType != LockType.NONE) {
+                        SettingsRow(
+                            title = stringResource(R.string.settings_recovery_code),
+                            subtitle = stringResource(R.string.settings_recovery_code_summary),
+                            icon = Icons.Outlined.Key,
+                            onClick = { request(ProtectedAction.RECOVERY_CODE) }
+                        )
+                    }
                 }
-
-                // Permissions Section
                 SettingsSection(title = stringResource(R.string.settings_section_permissions)) {
                     SettingsRow(
                         title = stringResource(R.string.settings_accessibility),
                         subtitle = stringResource(R.string.settings_accessibility_summary),
-                        icon = Icons.Default.Info,
-                        onClick = onOpenAccessibilitySettings,
-                        statusGranted = permissionStatus.accessibilityEnabled
+                        icon = Icons.Outlined.AccessibilityNew,
+                        onClick = viewModel::openAccessibilitySettings,
+                        statusGranted = permissions.accessibilityEnabled
                     )
                     SettingsRow(
                         title = stringResource(R.string.settings_overlay_permission),
                         subtitle = stringResource(R.string.settings_overlay_summary),
-                        icon = Icons.Default.Info,
-                        onClick = onOpenOverlaySettings,
-                        statusGranted = permissionStatus.overlayGranted
+                        icon = Icons.Outlined.Layers,
+                        onClick = viewModel::openOverlayPermissionSettings,
+                        statusGranted = permissions.overlayGranted
                     )
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        SettingsRow(
-                            title = stringResource(R.string.settings_battery_optimization),
-                            subtitle = stringResource(R.string.settings_battery_optimization_summary),
-                            icon = Icons.Default.Info,
-                            onClick = onOpenBatteryOptimizationSettings,
-                            statusGranted = permissionStatus.batteryIgnored
-                        )
-                    }
+                    SettingsRow(
+                        title = stringResource(R.string.settings_battery_optimization),
+                        subtitle = stringResource(R.string.settings_battery_optimization_summary),
+                        icon = Icons.Outlined.BatteryChargingFull,
+                        onClick = viewModel::openBatteryOptimizationSettings,
+                        statusGranted = permissions.batteryIgnored
+                    )
                     SettingsRow(
                         title = stringResource(R.string.settings_device_admin),
                         subtitle = stringResource(R.string.settings_device_admin_summary),
-                        icon = Icons.Default.Security,
-                        onClick = onOpenDeviceAdminSettings,
-                        statusGranted = permissionStatus.deviceAdminActive
+                        icon = Icons.Outlined.AdminPanelSettings,
+                        onClick = viewModel::openDeviceAdminSettings,
+                        statusGranted = permissions.deviceAdminActive,
+                        optional = true
                     )
                 }
-
-                // Danger Zone Section
+                Text(
+                    stringResource(R.string.settings_bank_apps_note),
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 SettingsSection(title = stringResource(R.string.settings_section_danger)) {
                     SettingsRow(
                         title = stringResource(R.string.settings_reset_app),
                         subtitle = stringResource(R.string.settings_reset_app_summary),
-                        icon = Icons.Default.Delete,
-                        onClick = { showResetConfirmDialog = true },
+                        icon = Icons.Outlined.DeleteOutline,
+                        onClick = { request(ProtectedAction.RESET) },
                         isDestructive = true
                     )
                 }
             }
         }
+    }
 
-        error?.let { err ->
-            AlertDialog(
-                onDismissRequest = { viewModel.dismissError() },
-                title = { Text(stringResource(R.string.error_title)) },
-                text = { Text(err) },
-                confirmButton = {
-                    Button(onClick = { viewModel.dismissError() }) {
-                        Text(stringResource(R.string.ok))
-                    }
-                }
-            )
-        }
-
-        showRecoveryDialog.let { show ->
-            if (show) {
-                AlertDialog(
-                    onDismissRequest = { viewModel.dismissRecoveryDialog() },
-                    title = { Text(stringResource(R.string.recovery_code_title)) },
-                    text = { Text(stringResource(R.string.recovery_code_display, recoveryCode ?: "")) },
-                    confirmButton = {
-                        Button(onClick = { viewModel.dismissRecoveryDialog() }) {
-                            Text(stringResource(R.string.ok))
-                        }
-                    }
-                )
-            }
+    if (pending != null) {
+        Dialog(
+            onDismissRequest = { pending = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            PinGateScreen(confirmViewModel, onCancel = { pending = null })
         }
     }
 
-    // Diálogos de configuração (abrem dentro da própria tela, sem rotas de navegação)
-    if (showChangeLockTypeDialog) {
-        ChangeLockTypeDialog(
-            currentType = lockConfig?.lockType ?: com.veto.app.model.LockType.NONE,
+    when (openDialog) {
+        ProtectedAction.LOCK_TYPE -> ChangeLockTypeDialog(
+            currentType = config.lockType,
             onConfirm = { type, pin, pattern ->
                 viewModel.changeLockType(type, pin, pattern)
-                showChangeLockTypeDialog = false
+                openDialog = null
             },
-            onDismiss = { showChangeLockTypeDialog = false }
+            onDismiss = { openDialog = null }
         )
-    }
-    if (showUnlockDurationDialog) {
-        UnlockDurationDialog(
-            currentDuration = unlockDuration,
-            onConfirm = { minutes ->
-                viewModel.updateUnlockDuration(minutes)
-                showUnlockDurationDialog = false
+        ProtectedAction.DURATION -> UnlockDurationDialog(
+            currentDuration = config.unlockDurationMinutes,
+            onConfirm = {
+                viewModel.updateUnlockDuration(it)
+                openDialog = null
             },
-            onDismiss = { showUnlockDurationDialog = false }
+            onDismiss = { openDialog = null }
         )
-    }
-    if (showRecoveryCodeDialog) {
-        RecoveryCodeDialog(
-            currentCode = recoveryCode,
-            onConfirm = { code ->
-                viewModel.updateRecoveryCode(code)
-                showRecoveryCodeDialog = false
+        ProtectedAction.RECOVERY_CODE -> ConfirmDialog(
+            title = stringResource(R.string.settings_recovery_code_generate),
+            message = stringResource(R.string.settings_recovery_code_dialog_summary),
+            confirmLabel = stringResource(R.string.settings_recovery_code_generate_confirm),
+            onConfirm = {
+                viewModel.generateRecoveryCode()
+                openDialog = null
             },
-            onDismiss = { showRecoveryCodeDialog = false }
+            onDismiss = { openDialog = null }
         )
+        ProtectedAction.RESET -> ConfirmDialog(
+            title = stringResource(R.string.settings_reset_app),
+            message = stringResource(R.string.reset_app_confirm),
+            confirmLabel = stringResource(R.string.reset_app_confirm_action),
+            onConfirm = {
+                viewModel.resetApp()
+                openDialog = null
+            },
+            onDismiss = { openDialog = null }
+        )
+        null -> Unit
     }
-    if (showVerifyRecoveryCodeDialog) {
-        VerifyRecoveryCodeDialog(
-            onConfirm = { code ->
-                if (viewModel.verifyRecoveryCode(code)) {
-                    showVerifyRecoveryCodeDialog = false
+
+    newRecoveryCode?.let { code ->
+        AlertDialog(
+            onDismissRequest = {}, // só fecha pelo botão: o código não aparece de novo
+            title = { Text(stringResource(R.string.recovery_code_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RecoveryCodeCard(code)
+                    Text(stringResource(R.string.recovery_code_warning))
                 }
             },
-            onDismiss = { showVerifyRecoveryCodeDialog = false }
+            confirmButton = {
+                Button(onClick = viewModel::dismissRecoveryCode) {
+                    Text(stringResource(R.string.recovery_code_saved))
+                }
+            }
         )
     }
 
-    if (showResetConfirmDialog) {
+    error?.let { message ->
         AlertDialog(
-            onDismissRequest = { showResetConfirmDialog = false },
-            title = { Text(stringResource(R.string.settings_reset_app)) },
-            text = { Text(stringResource(R.string.reset_app_confirm)) },
+            onDismissRequest = viewModel::dismissError,
+            title = { Text(stringResource(R.string.error_title)) },
+            text = { Text(message) },
             confirmButton = {
-                Button(onClick = { viewModel.resetApp(); showResetConfirmDialog = false }) {
-                    Text(stringResource(R.string.ok))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetConfirmDialog = false }) {
-                    Text(stringResource(R.string.dialog_cancel))
-                }
+                Button(onClick = viewModel::dismissError) { Text(stringResource(R.string.ok)) }
             }
         )
     }
 }
 
+private fun lockTypeLabel(type: LockType): Int = when (type) {
+    LockType.PIN -> R.string.settings_lock_type_pin
+    LockType.PATTERN -> R.string.settings_lock_type_pattern
+    LockType.NONE -> R.string.settings_lock_type_none
+}
+
 @Composable
-fun SettingsSection(
+private fun ConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = { Button(onClick = onConfirm) { Text(confirmLabel) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dialog_cancel)) } }
+    )
+}
+
+@Composable
+private fun SettingsSection(
     title: String,
     content: @Composable () -> Unit
 ) {
@@ -317,16 +321,16 @@ fun SettingsSection(
             text = title,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
         )
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
-                containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface
+                containerColor = MaterialTheme.colorScheme.surface
             ),
-            border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = RoundedCornerShape(16.dp)
         ) {
             content()
         }
@@ -334,25 +338,23 @@ fun SettingsSection(
 }
 
 @Composable
-fun SettingsRow(
+private fun SettingsRow(
     title: String,
     subtitle: String,
     icon: ImageVector,
     onClick: () -> Unit,
     isDestructive: Boolean = false,
-    statusGranted: Boolean? = null
+    statusGranted: Boolean? = null,
+    optional: Boolean = false
 ) {
-    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val textColor = if (isDestructive) colors.error else colors.onSurface
 
-    androidx.compose.material3.Surface(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
             .clickable(onClick = onClick),
-        color = colors.surface,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant)
+        color = colors.surface
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -366,38 +368,38 @@ fun SettingsRow(
             }
             // Badge de status da permissão (verde = concedida, vermelho = pendente)
             if (statusGranted != null) {
-                androidx.compose.material3.AssistChip(
+                AssistChip(
                     onClick = onClick,
                     label = {
                         Text(
                             if (statusGranted) stringResource(R.string.status_granted)
-                            else stringResource(R.string.status_pending),
+                            else stringResource(if (optional) R.string.status_off else R.string.status_pending),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (statusGranted) androidx.compose.ui.graphics.Color(0xFF81C784)
-                            else colors.error
+                            color = if (statusGranted) colors.onSurfaceVariant
+                            else if (optional) colors.onSurfaceVariant else colors.error
                         )
                     },
-                    border = androidx.compose.foundation.BorderStroke(1.dp, if (statusGranted == true) androidx.compose.ui.graphics.Color(0xFF81C784).copy(alpha = 0.5f) else colors.error.copy(alpha = 0.5f)),
-                    colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                    border = BorderStroke(1.dp, if (statusGranted) colors.onSurfaceVariant.copy(alpha = 0.5f) else if (optional) colors.outline else colors.error.copy(alpha = 0.5f)),
+                    colors = AssistChipDefaults.assistChipColors(
                         containerColor = colors.surfaceVariant
                     )
                 )
             } else {
-                Icon(Icons.Default.ArrowBack, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = 180f })
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
         }
     }
 }
 
 @Composable
-fun UnlockDurationDialog(
+private fun UnlockDurationDialog(
     currentDuration: Int,
     onConfirm: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var duration by remember { mutableStateOf(currentDuration) }
-    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    var duration by remember { mutableIntStateOf(currentDuration) }
+    val colors = MaterialTheme.colorScheme
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -409,7 +411,7 @@ fun UnlockDurationDialog(
                     value = duration.toFloat(),
                     onValueChange = { duration = it.roundToInt() },
                     valueRange = 1f..30f,
-                    steps = 29,
+                    steps = 28,
                     colors = SliderDefaults.colors(
                         thumbColor = colors.primary,
                         activeTrackColor = colors.primary,
@@ -433,123 +435,69 @@ fun UnlockDurationDialog(
 }
 
 @Composable
-fun ChangeLockTypeDialog(
-    currentType: com.veto.app.model.LockType,
-    onConfirm: (
-        type: com.veto.app.model.LockType,
-        newPin: String?,
-        newPattern: List<com.veto.app.model.PatternPoint>?
-    ) -> Unit,
+private fun ChangeLockTypeDialog(
+    currentType: LockType,
+    onConfirm: (type: LockType, newPin: String?, newPattern: List<PatternPoint>?) -> Unit,
     onDismiss: () -> Unit
 ) {
     var selectedType by remember { mutableStateOf(currentType) }
-    var newPin by remember { mutableStateOf("") }
-    var confirmNewPin by remember { mutableStateOf("") }
-    var newPattern by remember { mutableStateOf(emptyList<com.veto.app.model.PatternPoint>()) }
-    var confirmNewPattern by remember { mutableStateOf(emptyList<com.veto.app.model.PatternPoint>()) }
-    var pinVisible by remember { mutableStateOf(false) }
-    val colors = androidx.compose.material3.MaterialTheme.colorScheme
-
-    val pinValid = selectedType != com.veto.app.model.LockType.PIN ||
-        (newPin.length in 4..8 && newPin.all(Char::isDigit) && newPin == confirmNewPin)
-    val patternValid = selectedType != com.veto.app.model.LockType.PATTERN ||
-        (newPattern.size >= 4 && newPattern == confirmNewPattern)
+    var pin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var pattern by remember { mutableStateOf(emptyList<PatternPoint>()) }
+    var confirmPattern by remember { mutableStateOf(emptyList<PatternPoint>()) }
+    val isValid = when (selectedType) {
+        LockType.PIN -> PinRules.isValid(pin) && pin == confirmPin
+        LockType.PATTERN -> pattern.size >= PatternPoint.MIN_PATTERN_SIZE && pattern == confirmPattern
+        LockType.NONE -> true
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_lock_type)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf(
-                    com.veto.app.model.LockType.PIN,
-                    com.veto.app.model.LockType.PATTERN,
-                    com.veto.app.model.LockType.NONE
-                ).forEach { type ->
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                listOf(LockType.PIN, LockType.PATTERN, LockType.NONE).forEach { type ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                            .clickable { selectedType = type },
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            .selectable(selectedType == type, role = Role.RadioButton) { selectedType = type }
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(
-                            selected = selectedType == type,
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(
-                                selectedColor = colors.primary,
-                                unselectedColor = colors.onSurfaceVariant
-                            )
-                        )
-                        Text(
-                            text = stringResource(when (type) {
-                                com.veto.app.model.LockType.PIN -> R.string.settings_lock_type_pin
-                                com.veto.app.model.LockType.PATTERN -> R.string.settings_lock_type_pattern
-                                com.veto.app.model.LockType.NONE -> R.string.settings_lock_type_none
-                            }),
-                            fontSize = 16.sp,
-                            color = colors.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
+                        RadioButton(selected = selectedType == type, onClick = null)
+                        Text(stringResource(lockTypeLabel(type)), fontSize = 16.sp)
                     }
                 }
-
-                // CORREÇÃO DE SEGURANÇA: trocar para PIN/PATTERN sem cadastrar a
-                // nova credencial deixava o usuário trancado fora do próprio app.
                 when (selectedType) {
-                    com.veto.app.model.LockType.PIN -> {
-                        TextField(
-                            value = newPin,
-                            onValueChange = { if (it.length <= 8 && it.all(Char::isDigit)) newPin = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            label = { Text(stringResource(R.string.change_lock_new_pin)) },
-                            visualTransformation = if (pinVisible) androidx.compose.ui.text.input.VisualTransformation.None
-                            else androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                            trailingIcon = {
-                                TextButton(onClick = { pinVisible = !pinVisible }) {
-                                    Text(if (pinVisible) stringResource(R.string.lock_hide) else stringResource(R.string.lock_show))
-                                }
-                            }
-                        )
-                        TextField(
-                            value = confirmNewPin,
-                            onValueChange = { if (it.length <= 8 && it.all(Char::isDigit)) confirmNewPin = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            label = { Text(stringResource(R.string.change_lock_confirm_pin)) },
-                            visualTransformation = if (pinVisible) androidx.compose.ui.text.input.VisualTransformation.None
-                            else androidx.compose.ui.text.input.PasswordVisualTransformation()
-                        )
-                        if (newPin.isNotEmpty() && confirmNewPin.isNotEmpty() && newPin != confirmNewPin) {
+                    LockType.PIN -> {
+                        NewPinField(pin, { pin = it }, stringResource(R.string.change_lock_new_pin))
+                        NewPinField(confirmPin, { confirmPin = it }, stringResource(R.string.change_lock_confirm_pin))
+                        if (confirmPin.length >= pin.length && confirmPin.isNotEmpty() && pin != confirmPin) {
                             Text(
                                 stringResource(R.string.change_lock_pin_mismatch),
                                 fontSize = 13.sp,
-                                color = colors.error
+                                color = MaterialTheme.colorScheme.error
                             )
                         }
                     }
-                    com.veto.app.model.LockType.PATTERN -> {
-                        Text(stringResource(R.string.change_lock_new_pattern), fontSize = 13.sp)
-                        com.veto.app.ui.component.PatternGrid(
-                            pattern = newPattern,
-                            onPatternChange = { newPattern = it },
-                            modifier = Modifier.size(200.dp)
-                        )
-                        Text(stringResource(R.string.change_lock_confirm_pattern), fontSize = 13.sp)
-                        com.veto.app.ui.component.PatternGrid(
-                            pattern = confirmNewPattern,
-                            onPatternChange = { confirmNewPattern = it },
-                            modifier = Modifier.size(200.dp)
-                        )
-                        if (newPattern.isNotEmpty() && confirmNewPattern.isNotEmpty() && newPattern != confirmNewPattern) {
+                    LockType.PATTERN -> {
+                        Text(stringResource(R.string.change_lock_new_pattern), fontSize = 14.sp)
+                        PatternGrid(pattern, { pattern = it }, Modifier.size(200.dp))
+                        Text(stringResource(R.string.change_lock_confirm_pattern), fontSize = 14.sp)
+                        PatternGrid(confirmPattern, { confirmPattern = it }, Modifier.size(200.dp))
+                        if (confirmPattern.size >= pattern.size && confirmPattern.isNotEmpty() && pattern != confirmPattern) {
                             Text(
                                 stringResource(R.string.change_lock_pattern_mismatch),
                                 fontSize = 13.sp,
-                                color = colors.error
+                                color = MaterialTheme.colorScheme.error
                             )
                         }
                     }
-                    com.veto.app.model.LockType.NONE -> {}
+                    LockType.NONE -> Text(stringResource(R.string.change_lock_none_warning), fontSize = 14.sp)
                 }
             }
         },
@@ -558,94 +506,26 @@ fun ChangeLockTypeDialog(
                 onClick = {
                     onConfirm(
                         selectedType,
-                        if (selectedType == com.veto.app.model.LockType.PIN) newPin else null,
-                        if (selectedType == com.veto.app.model.LockType.PATTERN) newPattern else null
+                        pin.takeIf { selectedType == LockType.PIN },
+                        pattern.takeIf { selectedType == LockType.PATTERN }
                     )
                 },
-                enabled = pinValid && patternValid
-            ) {
-                Text(stringResource(R.string.ok))
-            }
+                enabled = isValid
+            ) { Text(stringResource(R.string.settings_save)) }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.dialog_cancel))
-            }
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dialog_cancel)) } }
     )
 }
 
 @Composable
-fun RecoveryCodeDialog(
-    currentCode: String?,
-    onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var code by remember { mutableStateOf(currentCode ?: "") }
-    val colors = androidx.compose.material3.MaterialTheme.colorScheme
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_recovery_code)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.settings_recovery_code_dialog_summary))
-                TextField(
-                    value = code,
-                    onValueChange = { code = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions.Default,
-                    label = { Text(stringResource(R.string.settings_recovery_code_hint)) }
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(code) }, enabled = code.length >= 8) {
-                Text(stringResource(R.string.ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.dialog_cancel))
-            }
-        }
-    )
-}
-
-@Composable
-fun VerifyRecoveryCodeDialog(
-    onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var code by remember { mutableStateOf("") }
-    val colors = androidx.compose.material3.MaterialTheme.colorScheme
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_verify_recovery_code)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.settings_verify_recovery_code_summary))
-                TextField(
-                    value = code,
-                    onValueChange = { code = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions.Default,
-                    label = { Text(stringResource(R.string.settings_recovery_code_hint)) }
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(code) }, enabled = code.length >= 8) {
-                Text(stringResource(R.string.ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.dialog_cancel))
-            }
-        }
+private fun NewPinField(value: String, onValueChange: (String) -> Unit, label: String) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onValueChange(PinRules.sanitize(it)) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text(label) },
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
     )
 }

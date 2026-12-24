@@ -2,20 +2,12 @@ package com.veto.app
 
 import android.app.Application
 import com.veto.app.data.VetoRepository
+import com.veto.app.util.TimeSource
+import com.veto.app.util.TrustedClock
 
 class VetoApplication : Application() {
-    private var _repository: VetoRepository? = null
-    val repository: VetoRepository
-        get() {
-            if (_repository == null) {
-                _repository = VetoRepository(this)
-            }
-            return _repository!!
-        }
+    val clock: TimeSource by lazy { TrustedClock.create(this) }
 
-    override fun onCreate() {
-        super.onCreate()
-        // Initialize repository
-        repository
-    }
+    /** Instância única do processo: UI, serviço e receivers precisam ver o mesmo estado. */
+    val repository: VetoRepository by lazy { VetoRepository(this, timeSource = clock) }
 }

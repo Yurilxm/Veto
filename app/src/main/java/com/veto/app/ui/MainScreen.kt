@@ -87,6 +87,7 @@ fun MainScreen(
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshPermissions()
+                viewModel.refreshApps()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -103,6 +104,11 @@ fun MainScreen(
                 }
             )
         }
+    }
+
+    val saveFailedMessage = stringResource(R.string.feedback_save_failed)
+    LaunchedEffect(Unit) {
+        viewModel.saveFailed.collect { snackbarHostState.showSnackbar(saveFailedMessage) }
     }
 
     Scaffold(
@@ -246,7 +252,7 @@ fun MainScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            error!!,
+                            error.orEmpty(),
                             color = MaterialTheme.colorScheme.error,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(24.dp)
@@ -418,26 +424,7 @@ fun AppListItem(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // App icon
-            Box(modifier = Modifier.size(44.dp)) {
-                app.icon?.let { bitmap ->
-                    androidx.compose.foundation.Image(
-                        bitmap = bitmap,
-                        contentDescription = stringResource(R.string.content_description_app_icon),
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
-                } ?: Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surfaceVariant),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(app.label.take(1).uppercase(), color = colors.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                }
-            }
+            AppIcon(app)
 
             // App name + status
             Column(modifier = Modifier.weight(1f)) {

@@ -1,5 +1,7 @@
 package com.veto.app.ui
 
+import com.veto.app.util.PermissionChecker
+
 /**
  * PermissionChecker fake para testes JVM: as flags são mutáveis para simular
  * o usuário concedendo permissões nas telas do sistema.
@@ -22,4 +24,12 @@ class FakePermissionChecker(
     override fun openOverlayPermissionSettings() {
         overlaySettingsOpened++
     }
+
+    override fun isDeviceAdminActive(): Boolean = false
+
+    override fun isBatteryOptimizationIgnored(): Boolean = false
+
+    override fun openDeviceAdminSettings() = Unit
+
+    override fun openBatteryOptimizationSettings() = Unit
 }

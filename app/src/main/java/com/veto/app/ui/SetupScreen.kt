@@ -1,46 +1,49 @@
 package com.veto.app.ui
 
-import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
+import android.os.PersistableBundle
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.outlined.Dialpad
+import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Gesture
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,297 +53,237 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.foundation.layout.wrapContentSize
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.veto.app.R
+import com.veto.app.model.AppInfo
 import com.veto.app.model.LockType
 import com.veto.app.model.PatternPoint
-import com.veto.app.ui.component.PinDotsDisplay
+import com.veto.app.ui.SetupViewModel.SetupStep
+import com.veto.app.ui.component.ErrorText
+import com.veto.app.ui.component.LockBadge
 import com.veto.app.ui.component.PatternGrid
+import com.veto.app.ui.component.PinDots
+import com.veto.app.ui.component.PinPad
+import com.veto.app.ui.theme.VetoBackground
+import com.veto.app.util.SecurityUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SetupScreen(
-    viewModel: SetupViewModel,
-    onSetupComplete: () -> Unit
-) {
-    val lockType by viewModel.lockType.collectAsState()
-    val pin by viewModel.pin.collectAsState()
-    val confirmPin by viewModel.confirmPin.collectAsState()
-    val pattern by viewModel.pattern.collectAsState()
-    val confirmPattern by viewModel.confirmPattern.collectAsState()
-    val recoveryCode by viewModel.recoveryCode.collectAsState()
+fun SetupScreen(viewModel: SetupViewModel) {
+    val step by viewModel.currentStep.collectAsState()
     val error by viewModel.error.collectAsState()
-    val currentStep by viewModel.currentStep.collectAsState()
-    val isSetupComplete by viewModel.isSetupComplete.collectAsState()
-    val context = LocalContext.current
+    val isHydrated by viewModel.isHydrated.collectAsState()
+    val canGoBack = step != SetupStep.WELCOME && step != SetupStep.COMPLETE
 
-    var showPin by remember { mutableStateOf(false) }
-    var showConfirmPin by remember { mutableStateOf(false) }
+    BackHandler(enabled = canGoBack) { viewModel.onBack() }
 
-    LaunchedEffect(isSetupComplete) {
-        if (isSetupComplete) {
-            onSetupComplete()
-        }
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        TopAppBar(
-            title = { Text(stringResource(R.string.setup_title)) },
-            modifier = Modifier.fillMaxWidth(),
-            navigationIcon = {
-                if (currentStep != SetupViewModel.SetupStep.WELCOME) {
-                    IconButton(onClick = { viewModel.onBack() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.content_description_back))
+    VetoBackground {
+        Column(Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = {},
+                navigationIcon = {
+                    if (canGoBack) {
+                        IconButton(onClick = viewModel::onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.content_description_back)
+                            )
+                        }
                     }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+            )
+            if (!isHydrated || step == SetupStep.COMPLETE) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                return@Column
+            }
+            when (step) {
+                SetupStep.WELCOME -> WelcomeStep(viewModel)
+                SetupStep.PERMISSIONS -> PermissionsStep(viewModel, error)
+                SetupStep.CHOOSE_LOCK_TYPE -> ChooseLockTypeStep(viewModel, error)
+                SetupStep.ENTER_PIN -> {
+                    val pin by viewModel.pin.collectAsState()
+                    PinStep(stringResource(R.string.enter_pin), pin, viewModel::editPin, error, viewModel::onNext)
                 }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface)
-        )
-
-        when (currentStep) {
-            SetupViewModel.SetupStep.WELCOME -> WelcomeScreen(viewModel)
-            SetupViewModel.SetupStep.PERMISSIONS -> PermissionsScreen(viewModel)
-            SetupViewModel.SetupStep.CHOOSE_LOCK_TYPE -> ChooseLockTypeScreen(viewModel)
-            SetupViewModel.SetupStep.ENTER_PIN -> PinEntryScreen(
-                title = stringResource(R.string.enter_pin),
-                pin = pin,
-                onPinChange = { viewModel.updatePin(it) },
-                showPin = showPin,
-                onShowPinChange = { showPin = it },
-                error = error,
-                onNext = { viewModel.onNext() }
-            )
-            SetupViewModel.SetupStep.CONFIRM_PIN -> PinEntryScreen(
-                title = stringResource(R.string.confirm_pin),
-                pin = confirmPin,
-                onPinChange = { viewModel.updateConfirmPin(it) },
-                showPin = showConfirmPin,
-                onShowPinChange = { showConfirmPin = it },
-                error = error,
-                onNext = { viewModel.onNext() }
-            )
-            SetupViewModel.SetupStep.DRAW_PATTERN -> PatternScreen(
-                title = stringResource(R.string.draw_pattern),
-                pattern = pattern,
-                onPatternChange = { viewModel.updatePattern(it) },
-                error = error,
-                onNext = { viewModel.onNext() },
-                context = context
-            )
-            SetupViewModel.SetupStep.CONFIRM_PATTERN -> PatternScreen(
-                title = stringResource(R.string.confirm_pattern),
-                pattern = confirmPattern,
-                onPatternChange = { viewModel.updateConfirmPattern(it) },
-                error = error,
-                onNext = { viewModel.onNext() },
-                context = context
-            )
-            SetupViewModel.SetupStep.SHOW_RECOVERY_CODE -> RecoveryCodeScreen(
-                recoveryCode = recoveryCode ?: "",
-                onNext = { viewModel.onNext() },
-                context = context
-            )
-            SetupViewModel.SetupStep.CONFIRM_RECOVERY_CODE -> SelectAppsScreen(
-                viewModel = viewModel,
-                context = context
-            )
-            SetupViewModel.SetupStep.SELECT_APPS -> SelectAppsScreen(
-                viewModel = viewModel,
-                context = context
-            )
-            SetupViewModel.SetupStep.COMPLETE -> CircularProgressIndicator(
-                modifier = Modifier.padding(16.dp)
-            )
+                SetupStep.CONFIRM_PIN -> {
+                    val pin by viewModel.confirmPin.collectAsState()
+                    PinStep(
+                        stringResource(R.string.confirm_pin), pin, viewModel::editConfirmPin, error, viewModel::onNext
+                    )
+                }
+                SetupStep.DRAW_PATTERN -> {
+                    val pattern by viewModel.pattern.collectAsState()
+                    PatternStep(
+                        stringResource(R.string.draw_pattern), pattern, viewModel::updatePattern, error, viewModel::onNext
+                    )
+                }
+                SetupStep.CONFIRM_PATTERN -> {
+                    val pattern by viewModel.confirmPattern.collectAsState()
+                    PatternStep(
+                        stringResource(R.string.confirm_pattern),
+                        pattern,
+                        viewModel::updateConfirmPattern,
+                        error,
+                        viewModel::onNext
+                    )
+                }
+                SetupStep.SHOW_RECOVERY_CODE -> {
+                    val code by viewModel.recoveryCode.collectAsState()
+                    RecoveryCodeStep(code.orEmpty(), viewModel::onNext)
+                }
+                SetupStep.SELECT_APPS -> SelectAppsStep(viewModel, error)
+                SetupStep.COMPLETE -> Unit
+            }
         }
     }
 }
 
+/** Estrutura comum das etapas: título, subtítulo e conteúdo rolável. */
 @Composable
-fun WelcomeScreen(viewModel: SetupViewModel) {
-    Column(
-        modifier = Modifier.padding(24.dp).fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Logo do Veto
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .clip(CircleShape)
-                .background(androidx.compose.material3.MaterialTheme.colorScheme.primary),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Lock,
-                contentDescription = null,
-                tint = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(36.dp)
-            )
-        }
-
-        Text(
-            stringResource(R.string.setup_title),
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            stringResource(R.string.setup_subtitle),
-            fontSize = 15.sp,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-
-        // Explicação curta do que o Veto faz
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(stringResource(R.string.setup_welcome_desc), fontSize = 14.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
-            Text(stringResource(R.string.setup_welcome_desc2), fontSize = 14.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
-            Text(stringResource(R.string.setup_welcome_desc3), fontSize = 14.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
-        }
-
-        Button(
-            onClick = { viewModel.onNext() },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.btn_avancar))
-        }
-    }
-}
-
-@Composable
-fun PermissionsScreen(viewModel: SetupViewModel) {
-    val permissions by viewModel.permissions.collectAsState()
-
-    // Recarrega o status ao entrar na etapa e ao voltar do sistema
-    LaunchedEffect(Unit) {
-        viewModel.refreshPermissions()
-    }
-
+private fun StepLayout(
+    title: String,
+    subtitle: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Column(
         modifier = Modifier
-            .padding(24.dp)
-            .fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        StepTitle(title, subtitle)
+        content()
+    }
+}
+
+@Composable
+private fun StepTitle(title: String, subtitle: String?) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Text(
-            stringResource(R.string.setup_permissions_title),
+            title,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onBackground
         )
+        if (subtitle != null) {
+            Text(
+                subtitle,
+                modifier = Modifier.padding(top = 6.dp),
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
 
-        // Acessibilidade: detecta quando um app abre em primeiro plano
-        PermissionRow(
+@Composable
+private fun PrimaryButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().height(52.dp)
+    ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
+private fun WelcomeStep(viewModel: SetupViewModel) {
+    val corrupted by viewModel.dataCorrupted.collectAsState()
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        LockBadge()
+        StepTitle(stringResource(R.string.setup_title), stringResource(R.string.setup_subtitle))
+        if (corrupted) ErrorText(stringResource(R.string.setup_data_corrupted))
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(R.string.setup_welcome_desc, R.string.setup_welcome_desc2, R.string.setup_welcome_desc3).forEach {
+                Text(stringResource(it), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        PrimaryButton(stringResource(R.string.btn_avancar), viewModel::onNext)
+    }
+}
+
+@Composable
+private fun PermissionsStep(viewModel: SetupViewModel, error: String?) {
+    val permissions by viewModel.permissions.collectAsState()
+
+    // O Android não avisa quando a permissão é concedida lá fora: relê na volta
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshPermissions()
+        onPauseOrDispose { }
+    }
+
+    StepLayout(stringResource(R.string.setup_permissions_title)) {
+        PermissionCard(
             title = stringResource(R.string.setup_perm_accessibility),
             description = stringResource(R.string.setup_perm_accessibility_desc),
             granted = permissions.accessibilityEnabled,
-            onOpen = { viewModel.openAccessibilitySettings() }
+            onOpen = viewModel::openAccessibilitySettings
         )
-
-        // Overlay: permite abrir a tela de bloqueio sobre outros apps (Android 10+)
-        PermissionRow(
+        PermissionCard(
             title = stringResource(R.string.setup_perm_overlay),
             description = stringResource(R.string.setup_perm_overlay_desc),
             granted = permissions.overlayGranted,
-            onOpen = { viewModel.openOverlayPermissionSettings() }
+            onOpen = viewModel::openOverlayPermissionSettings
         )
-
-        Button(
-            onClick = { viewModel.onNext() },
-            enabled = permissions.accessibilityEnabled && permissions.overlayGranted,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.btn_avancar))
-        }
-    }
-}
-
-@Composable
-private fun PermissionRow(
-    title: String,
-    description: String,
-    granted: Boolean,
-    onOpen: () -> Unit
-) {
-    val colors = androidx.compose.material3.MaterialTheme.colorScheme
-    val status = if (granted) "✓" else "✕"
-    androidx.compose.material3.Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        color = colors.surface,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = if (granted) Icons.Default.Check else Icons.Default.Close,
-                    contentDescription = null,
-                    tint = if (granted) colors.primary else colors.error,
-                    modifier = Modifier.size(20.dp)
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface
-                    )
-                    Text(
-                        text = description,
-                        fontSize = 13.sp,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 2
-                    )
-                }
-                Text(
-                    text = status,
-                    fontSize = 14.sp,
-                    color = if (granted) colors.primary else colors.error
-                )
-            }
+        if (!permissions.accessibilityEnabled) {
             Text(
-                text = if (granted) stringResource(R.string.setup_perm_status_granted)
-                else stringResource(R.string.setup_perm_status_pending),
+                stringResource(R.string.setup_perm_restricted_hint),
                 fontSize = 13.sp,
-                color = colors.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+        ErrorText(error)
+        PrimaryButton(
+            stringResource(R.string.btn_avancar),
+            viewModel::onNext,
+            enabled = permissions.accessibilityEnabled && permissions.overlayGranted
+        )
+    }
+}
+
+@Composable
+private fun PermissionCard(title: String, description: String, granted: Boolean, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.surface,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, colors.outlineVariant)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (granted) Icons.Default.CheckCircle else Icons.Default.ErrorOutline,
+                    contentDescription = stringResource(
+                        if (granted) R.string.setup_perm_status_granted else R.string.setup_perm_status_pending
+                    ),
+                    tint = if (granted) colors.onSurface else colors.error
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(description, fontSize = 14.sp, color = colors.onSurfaceVariant)
+                }
+            }
             if (!granted) {
-                TextButton(
-                    onClick = onOpen,
-                    modifier = Modifier.padding(top = 4.dp)
-                ) {
-                    Text(stringResource(R.string.setup_perm_action))
+                OutlinedButton(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.setup_perm_action), color = colors.onSurface)
                 }
             }
         }
@@ -348,350 +291,177 @@ private fun PermissionRow(
 }
 
 @Composable
-fun ChooseLockTypeScreen(viewModel: SetupViewModel) {
-    val lockType by viewModel.lockType.collectAsState()
-    Column(
-        modifier = Modifier.padding(24.dp).fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            stringResource(R.string.setup_subtitle),
-            fontSize = 18.sp,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            stringResource(R.string.choose_lock_type),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium
-        )
-
-        LockTypeOption(
-            icon = Icons.Default.Lock,
-            title = stringResource(R.string.pin_option),
-            isSelected = lockType == LockType.PIN,
-            onClick = { viewModel.selectLockType(LockType.PIN) }
-        )
-
-        LockTypeOption(
-            icon = Icons.Default.Gesture,
-            title = stringResource(R.string.pattern_option),
-            isSelected = lockType == LockType.PATTERN,
-            onClick = { viewModel.selectLockType(LockType.PATTERN) }
-        )
+private fun ChooseLockTypeStep(viewModel: SetupViewModel, error: String?) {
+    StepLayout(stringResource(R.string.choose_lock_type)) {
+        LockTypeOption(Icons.Outlined.Dialpad, stringResource(R.string.pin_option)) {
+            viewModel.selectLockType(LockType.PIN)
+        }
+        LockTypeOption(Icons.Outlined.Gesture, stringResource(R.string.pattern_option)) {
+            viewModel.selectLockType(LockType.PATTERN)
+        }
+        ErrorText(error)
     }
 }
 
 @Composable
-fun LockTypeOption(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
-    val colors = androidx.compose.material3.MaterialTheme.colorScheme
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(8.dp),
+private fun LockTypeOption(icon: ImageVector, title: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
         onClick = onClick,
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 4.dp else 1.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) colors.primaryContainer else colors.surfaceVariant
-        )
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.surface,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            Modifier.padding(20.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = null, tint = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant)
-            Text(title, fontSize = 16.sp, color = if (isSelected) colors.onPrimaryContainer else colors.onSurface)
+            Icon(icon, contentDescription = null, tint = colors.primary)
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PinEntryScreen(
+private fun PinStep(
     title: String,
     pin: String,
-    onPinChange: (String) -> Unit,
-    showPin: Boolean,
-    onShowPinChange: (Boolean) -> Unit,
+    onEdit: (edit: (String) -> String) -> Unit,
     error: String?,
     onNext: () -> Unit
 ) {
-    val visualTransformation: VisualTransformation = if (showPin) VisualTransformation.None else PasswordVisualTransformation()
-    Column(
-        modifier = Modifier.padding(24.dp).fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.pin_too_short), fontSize = 14.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
-
-        TextField(
-            value = pin,
-            onValueChange = onPinChange,
-            modifier = Modifier.width(280.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            visualTransformation = visualTransformation,
-            singleLine = true,
-            maxLines = 1,
-            keyboardActions = KeyboardActions(onDone = { onNext() })
-        )
-
-        // Show/hide PIN button
-        Row(
-            modifier = Modifier.width(280.dp),
-            horizontalArrangement = Arrangement.End
-        ) {
-            TextButton(onClick = { onShowPinChange(!showPin) }) {
-                Text(if (showPin) stringResource(R.string.lock_hide) else stringResource(R.string.lock_show))
-            }
-        }
-
-        error?.let {
-            Text(it, fontSize = 14.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
-        }
-
-        PinDotsDisplay(pin.length)
-
-        Button(
-            onClick = onNext,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.btn_avancar))
-        }
+    StepLayout(title, stringResource(R.string.pin_too_short)) {
+        PinDots(pin.length, Modifier.padding(top = 16.dp))
+        ErrorText(error)
+        PinPad(pin = pin, onEdit = onEdit, onSubmit = onNext)
     }
 }
 
 @Composable
-fun PatternScreen(
+private fun PatternStep(
     title: String,
     pattern: List<PatternPoint>,
     onPatternChange: (List<PatternPoint>) -> Unit,
     error: String?,
-    onNext: () -> Unit,
-    context: Context
+    onNext: () -> Unit
 ) {
-    Column(
-        modifier = Modifier.padding(24.dp).fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.pattern_too_short), fontSize = 14.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
-
-        PatternGrid(
-            pattern = pattern,
-            onPatternChange = onPatternChange,
-            modifier = Modifier.size(280.dp)
-        )
-
-        error?.let {
-            Text(it, fontSize = 14.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
-        }
-
-        Text(
-            "Pontos: ${pattern.size}",
-            fontSize = 14.sp,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Button(
-            onClick = onNext,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.btn_avancar))
-        }
+    StepLayout(title, stringResource(R.string.pattern_too_short)) {
+        PatternGrid(pattern, onPatternChange, Modifier.size(280.dp))
+        ErrorText(error)
+        PrimaryButton(stringResource(R.string.btn_avancar), onNext, enabled = pattern.isNotEmpty())
     }
 }
 
 @Composable
-fun RecoveryCodeScreen(
-    recoveryCode: String,
-    onNext: () -> Unit,
-    context: Context
-) {
-    var copied by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier.padding(24.dp).fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+private fun RecoveryCodeStep(code: String, onNext: () -> Unit) {
+    StepLayout(stringResource(R.string.recovery_code_title), stringResource(R.string.recovery_code_subtitle)) {
+        RecoveryCodeCard(code)
         Text(
-            stringResource(R.string.recovery_code_title),
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            stringResource(R.string.recovery_code_subtitle),
+            stringResource(R.string.recovery_code_warning),
             fontSize = 14.sp,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface
         )
+        PrimaryButton(stringResource(R.string.btn_avancar), onNext)
+    }
+}
 
-        // Aviso discreto com ação clara (substitui a caixinha obrigatória)
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = androidx.compose.material3.MaterialTheme.colorScheme.errorContainer
-            ),
-            shape = RoundedCornerShape(12.dp)
-        ) {
+/** Mostra o código com botão de copiar. Também usado nas Configurações. */
+@Composable
+fun RecoveryCodeCard(code: String) {
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    var copied by remember(code) { mutableStateOf(false) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.surface,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, colors.outlineVariant)
+    ) {
+        Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                stringResource(R.string.recovery_code_warning),
-                fontSize = 12.sp,
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onErrorContainer,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(12.dp).fillMaxWidth()
-            )
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface
-            )
-        ) {
-            Text(
-                recoveryCode,
+                SecurityUtils.formatRecoveryCodeForDisplay(code),
                 fontSize = 20.sp,
+                fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp,
-                modifier = Modifier.padding(24.dp).fillMaxWidth(),
                 textAlign = TextAlign.Center
             )
-        }
-
-        if (copied) {
-            Text(
-                stringResource(R.string.copy_done),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = androidx.compose.ui.graphics.Color(0xFF4CAF50)
-            )
-        }
-
-        Button(
-            onClick = {
-                val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboardManager.setPrimaryClip(ClipData.newPlainText("Recovery Code", recoveryCode))
+            TextButton(onClick = {
+                copySensitive(context, code)
                 copied = true
-            },
-            modifier = Modifier.fillMaxWidth().padding(16.dp)
-        ) {
-            Text(if (copied) stringResource(R.string.copy_done) else stringResource(R.string.copy_code))
-        }
-
-        Button(
-            onClick = onNext,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.btn_avancar))
+            }) { Text(stringResource(if (copied) R.string.copy_done else R.string.copy_code)) }
         }
     }
 }
 
+private fun copySensitive(context: Context, code: String) {
+    val clip = ClipData.newPlainText("Veto", code).apply {
+        // Android 13+: não mostra o conteúdo na prévia da área de transferência.
+        // É o valor de ClipDescription.EXTRA_IS_SENSITIVE, que só existe na API 33.
+        description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    }
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+}
+
 @Composable
-fun SelectAppsScreen(viewModel: SetupViewModel, context: Context) {
+private fun SelectAppsStep(viewModel: SetupViewModel, error: String?) {
     val blockedApps by viewModel.blockedApps.collectAsState()
     val apps by viewModel.apps.collectAsState()
     val isLoading by viewModel.isLoadingApps.collectAsState()
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            stringResource(R.string.select_apps_title),
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            stringResource(R.string.select_apps_subtitle),
-            fontSize = 14.sp,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            TextButton(
-                onClick = { viewModel.setBlockedApps(apps.map { it.packageName }.toSet()) }
-            ) {
+        StepTitle(stringResource(R.string.select_apps_title), stringResource(R.string.select_apps_subtitle))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { viewModel.setBlockedApps(apps.mapTo(mutableSetOf()) { it.packageName }) }) {
                 Text(stringResource(R.string.select_all))
             }
-            TextButton(
-                onClick = { viewModel.setBlockedApps(emptySet()) }
-            ) {
+            TextButton(onClick = { viewModel.setBlockedApps(emptySet()) }) {
                 Text(stringResource(R.string.select_none))
             }
         }
-
         if (isLoading) {
-            androidx.compose.material3.CircularProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 24.dp)
-                    .wrapContentSize(Alignment.Center)
-            )
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                 items(apps, key = { it.packageName }) { app ->
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(app.packageName in blockedApps, role = Role.Checkbox) {
+                                viewModel.toggleBlockedApp(app.packageName)
+                            }
+                            .padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Box(modifier = Modifier.size(40.dp)) {
-                            app.icon?.let { bitmap ->
-                                androidx.compose.foundation.Image(
-                                    bitmap = bitmap,
-                                    contentDescription = stringResource(R.string.content_description_app_icon),
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                )
-                            } ?: Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(app.label.take(1).uppercase(),
-                                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        Checkbox(
-                            checked = app.packageName in blockedApps,
-                            onCheckedChange = { viewModel.toggleBlockedApp(app.packageName) }
-                        )
-                        Text(
-                            text = app.label,
-                            fontSize = 16.sp,
-                            modifier = Modifier.weight(1f)
-                        )
+                        AppIcon(app)
+                        Text(app.label, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        Checkbox(checked = app.packageName in blockedApps, onCheckedChange = null)
                     }
                 }
             }
         }
+        if (error != null) ErrorText(error)
+        PrimaryButton(stringResource(R.string.select_apps_continue), viewModel::onNext, enabled = !isLoading)
+    }
+}
 
-        Button(
-            onClick = { viewModel.onNext() },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.select_apps_continue))
+/** Ícone do app ou, na falta dele, a inicial do nome. */
+@Composable
+fun AppIcon(app: AppInfo) {
+    val modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+    if (app.icon != null) {
+        Image(app.icon, contentDescription = null, modifier = modifier)
+    } else {
+        Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+            Text(app.label.take(1).uppercase(), fontWeight = FontWeight.Bold)
         }
     }
 }

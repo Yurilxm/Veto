@@ -1,14 +1,11 @@
 package com.veto.app.model
 
-import android.graphics.drawable.Drawable
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 
 data class AppInfo(
     val packageName: String,
     val label: String,
-    val icon: ImageBitmap? = null,
-    val isBlocked: Boolean = false
+    val icon: ImageBitmap? = null
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -44,17 +41,10 @@ enum class LockType {
 }
 
 data class PatternPoint(val x: Int, val y: Int) {
+    // Faz parte do formato do hash salvo (SecurityUtils.hashPattern): não alterar
     override fun toString(): String = "$x,$y"
 
     companion object {
-        fun fromString(str: String): PatternPoint? {
-            val parts = str.split(",")
-            if (parts.size == 2) {
-                return PatternPoint(parts[0].toIntOrNull() ?: 0, parts[1].toIntOrNull() ?: 0)
-            }
-            return null
-        }
+        const val MIN_PATTERN_SIZE = 4
     }
 }
-
-typealias Pattern = List<PatternPoint>

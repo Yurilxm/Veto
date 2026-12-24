@@ -1,287 +1,278 @@
 package com.veto.app.ui.component
 
-import android.view.MotionEvent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.input.pointer.pointerInteropFilter
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.veto.app.R
 import com.veto.app.model.PatternPoint
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.ExperimentalComposeUiApi
-import kotlin.OptIn
-import androidx.compose.material3.TextButton
+import com.veto.app.util.PinRules
 
+/** Um ponto por dígito; os 4 primeiros (tamanho mínimo) ficam destacados. */
 @Composable
-fun PinDotsDisplay(length: Int) {
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val outlineColor = MaterialTheme.colorScheme.outline
+fun PinDots(length: Int, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val description = stringResource(R.string.pin_dots_description, length)
     Row(
-        modifier = Modifier.padding(top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = modifier.clearAndSetSemantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        repeat(8) { index ->
-            val isFilled = index < length
-            Canvas(modifier = Modifier.size(16.dp)) {
-                val color = if (isFilled) primaryColor else outlineColor
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val radius = 8.dp.toPx()
-                drawCircle(
-                    color = color,
-                    center = center,
-                    radius = radius,
-                    style = if (isFilled) androidx.compose.ui.graphics.drawscope.Fill else androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
-                )
+        repeat(PinRules.MAX_LENGTH) { index ->
+            val filled = index < length
+            Box(
+                Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(if (filled) colors.primary else Color.Transparent)
+                    .border(
+                        2.dp,
+                        if (filled || index < PinRules.MIN_LENGTH) colors.primary else colors.outline,
+                        CircleShape
+                    )
+            )
+        }
+    }
+}
+
+/**
+ * Teclado numérico próprio. Só produz dígitos e respeita o tamanho máximo, então
+ * não há como cadastrar um PIN impossível de digitar depois.
+ *
+ * [onEdit] recebe a edição, e não o PIN pronto: ela deve ser aplicada ao valor
+ * atual do estado. Partir do [pin] já desenhado perdia dígitos em toques rápidos.
+ */
+@Composable
+fun PinPad(
+    pin: String,
+    onEdit: (edit: (String) -> String) -> Unit,
+    onSubmit: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val canSubmit = enabled && pin.length >= PinRules.MIN_LENGTH
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        listOf("123", "456", "789").forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                row.forEach { digit ->
+                    PinKey(enabled = enabled, onClick = { onEdit { PinRules.sanitize(it + digit) } }) {
+                        Text(digit.toString(), fontSize = 26.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            PinKey(enabled = enabled && pin.isNotEmpty(), onClick = { onEdit { it.dropLast(1) } }) {
+                Icon(Icons.AutoMirrored.Outlined.Backspace, stringResource(R.string.pin_pad_delete))
+            }
+            PinKey(enabled = enabled, onClick = { onEdit { PinRules.sanitize(it + "0") } }) {
+                Text("0", fontSize = 26.sp, fontWeight = FontWeight.Medium)
+            }
+            PinKey(enabled = canSubmit, highlighted = canSubmit, onClick = onSubmit) {
+                Icon(Icons.Default.Check, stringResource(R.string.dialog_ok), Modifier.size(28.dp))
             }
         }
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun PinKey(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    highlighted: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(72.dp),
+        shape = CircleShape,
+        color = if (highlighted) colors.primary else colors.surface,
+        contentColor = when {
+            highlighted -> colors.onPrimary
+            enabled -> colors.onSurface
+            else -> colors.onSurface.copy(alpha = 0.35f)
+        },
+        border = if (highlighted) null else BorderStroke(1.dp, colors.outlineVariant)
+    ) {
+        Box(contentAlignment = Alignment.Center) { content() }
+    }
+}
+
+/** Campo do padrão 3x3. Tocar de novo começa outro desenho. */
+@OptIn(ExperimentalComposeUiApi::class) // PointerInputChange.historical
 @Composable
 fun PatternGrid(
     pattern: List<PatternPoint>,
     onPatternChange: (List<PatternPoint>) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val gridSize = 3
-    val pointRadius = 24f
-
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
-    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
-
-    // Get TextMeasurer from composition context for drawing text on Canvas
-    val textMeasurer = rememberTextMeasurer()
-
-    // Pre-measure text for selected points
-    val textLayoutResults = remember(pattern) {
-        pattern.mapIndexed { index, _ ->
-            val annotatedString = AnnotatedString("${index + 1}")
-            val style = TextStyle(
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center,
-                color = onPrimaryColor
-            )
-            textMeasurer.measure(annotatedString, style)
-        }
-    }
-
-    // Use a BoxWithConstraints to get the size, then use pointerInteropFilter for touch handling
-    BoxWithConstraints(
-        modifier = modifier
-            .background(surfaceVariantColor, RoundedCornerShape(16.dp))
-    ) {
-        val width = constraints.maxWidth.toFloat()
-        val height = constraints.maxHeight.toFloat()
-        val cellWidth = width / gridSize.toFloat()
-        val cellHeight = height / gridSize.toFloat()
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInteropFilter { event: MotionEvent ->
-                    when (event.actionMasked) {
-                        MotionEvent.ACTION_DOWN,
-                        MotionEvent.ACTION_MOVE -> {
-                            val pos = Offset(event.x, event.y)
-                            val col = (pos.x / cellWidth).toInt().coerceIn(0, gridSize - 1)
-                            val row = (pos.y / cellHeight).toInt().coerceIn(0, gridSize - 1)
-                            val point = PatternPoint(col, row)
-
-                            if (!pattern.contains(point)) {
-                                onPatternChange(pattern + point)
-                            }
-                            true
-                        }
-                        else -> false
-                    }
-                }
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                // Draw lines between points
-                val path = Path()
-                var first = true
-                pattern.forEach { point ->
-                    val x = (point.x.toFloat() + 0.5f) * cellWidth
-                    val y = (point.y.toFloat() + 0.5f) * cellHeight
-                    if (first) {
-                        path.moveTo(x, y)
-                        first = false
-                    } else {
-                        path.lineTo(x, y)
-                    }
-                }
-                drawPath(
-                    path = path,
-                    color = primaryColor,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f)
-                )
-
-                // Draw points
-                for (row in 0 until gridSize) {
-                    for (col in 0 until gridSize) {
-                        val point = PatternPoint(col, row)
-                        val isSelected = pattern.contains(point)
-                        val x = (col.toFloat() + 0.5f) * cellWidth
-                        val y = (row.toFloat() + 0.5f) * cellHeight
-                        val color = if (isSelected) primaryColor else onSurfaceVariantColor.copy(alpha = 0.4f)
-                        drawCircle(
-                            color = color,
-                            center = Offset(x, y),
-                            radius = pointRadius,
-                            style = if (isSelected) androidx.compose.ui.graphics.drawscope.Fill else androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
-                        )
-                        if (isSelected) {
-                            val index = pattern.indexOfFirst { it == point }
-                            // Draw point number using pre-measured TextLayoutResult
-                            val textLayout = textLayoutResults[index]
-                            val textSize = textLayout.size
-                            drawText(
-                                textLayoutResult = textLayout,
-                                color = onPrimaryColor,
-                                topLeft = Offset(x - textSize.width / 2f, y - textSize.height / 2f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-// ---------------------------------------------------------------------
-// Componentes compartilhados entre PinGateScreen e LockOverlayScreen
-// (antes havia três cópias divergentes do mesmo campo/recado/lockout).
-// ---------------------------------------------------------------------
-
-/** Recado de lockout progressivo — usado no overlay e no gate do app. */
-@Composable
-fun LockoutMessage(seconds: Int) {
-    Text(
-        text = androidx.compose.ui.res.stringResource(com.veto.app.R.string.lock_screen_locked_out, seconds),
-        fontSize = 14.sp,
-        color = MaterialTheme.colorScheme.error,
-        fontWeight = FontWeight.Medium
-    )
-}
-
-/** Campo de PIN com máscara + alternar visibilidade, usado nos dois gates. */
-@Composable
-fun PinPasswordField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    showPin: Boolean,
-    onShowPinChange: (Boolean) -> Unit,
-    onSubmit: () -> Unit,
-    isError: Boolean,
     modifier: Modifier = Modifier,
-    label: String? = null
+    enabled: Boolean = true
 ) {
-    androidx.compose.material3.OutlinedTextField(
-        value = value,
-        onValueChange = { if (it.length <= 8 && it.all(Char::isDigit)) onValueChange(it) },
-        modifier = modifier,
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-            keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
-            imeAction = androidx.compose.ui.text.input.ImeAction.Done
-        ),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onSubmit() }),
-        visualTransformation = if (showPin) androidx.compose.ui.text.input.VisualTransformation.None
-        else androidx.compose.ui.text.input.PasswordVisualTransformation(),
-        singleLine = true,
-        maxLines = 1,
-        isError = isError,
-        label = label?.let { { Text(it) } },
-        trailingIcon = {
-            androidx.compose.material3.IconButton(onClick = { onShowPinChange(!showPin) }) {
-                androidx.compose.material3.Icon(
-                    imageVector = if (showPin) Icons.Default.VisibilityOff
-                    else Icons.Default.Visibility,
-                    contentDescription = if (showPin) androidx.compose.ui.res.stringResource(com.veto.app.R.string.lock_hide)
-                    else androidx.compose.ui.res.stringResource(com.veto.app.R.string.lock_show),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+    val colors = MaterialTheme.colorScheme
+    val haptics = LocalHapticFeedback.current
+    val currentOnChange by rememberUpdatedState(onPatternChange)
+    val description = stringResource(R.string.pattern_grid_description, pattern.size)
+
+    Canvas(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.outlineVariant, RoundedCornerShape(20.dp))
+            .semantics { contentDescription = description }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    // Acumula no próprio gesto: vários toques podem chegar entre
+                    // duas composições, e partir do estado da tela perdia pontos.
+                    val drawn = mutableListOf<PatternPoint>()
+                    fun visit(position: Offset) {
+                        val point = PatternGeometry.pointAt(position.x / size.width, position.y / size.height)
+                        if (point != null && point !in drawn) {
+                            drawn += point
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            currentOnChange(drawn.toList())
+                        }
+                    }
+
+                    val down = awaitFirstDown()
+                    down.consume()
+                    visit(down.position)
+                    do {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                        change?.historical?.forEach { visit(it.position) }
+                        change?.let {
+                            visit(it.position)
+                            it.consume()
+                        }
+                    } while (change?.pressed == true)
+                }
+            }
+    ) {
+        val cell = size.width / PatternGeometry.SIZE
+        fun center(point: PatternPoint) = Offset((point.x + 0.5f) * cell, (point.y + 0.5f) * cell)
+
+        if (pattern.size > 1) {
+            val path = Path().apply {
+                pattern.forEachIndexed { index, point ->
+                    val c = center(point)
+                    if (index == 0) moveTo(c.x, c.y) else lineTo(c.x, c.y)
+                }
+            }
+            drawPath(
+                path,
+                colors.primary.copy(alpha = 0.6f),
+                style = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        }
+        for (x in 0 until PatternGeometry.SIZE) {
+            for (y in 0 until PatternGeometry.SIZE) {
+                val point = PatternPoint(x, y)
+                if (point in pattern) {
+                    drawCircle(colors.primary.copy(alpha = 0.2f), 24.dp.toPx(), center(point))
+                    drawCircle(colors.primary, 10.dp.toPx(), center(point))
+                } else {
+                    drawCircle(colors.onSurfaceVariant.copy(alpha = 0.6f), 6.dp.toPx(), center(point))
+                }
             }
         }
+    }
+}
+
+/** Mensagem de erro com altura reservada, para o conteúdo não pular quando ela aparece. */
+@Composable
+fun ErrorText(message: String?, modifier: Modifier = Modifier) {
+    Text(
+        text = message.orEmpty(),
+        modifier = modifier.fillMaxWidth().heightIn(min = 20.dp),
+        color = MaterialTheme.colorScheme.error,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium,
+        textAlign = TextAlign.Center
     )
 }
 
-/** Entrada do código de recuperação — usada no overlay e no gate do app. */
+/** Entrada do código de recuperação. */
 @Composable
 fun RecoveryCodeInput(
-    recoveryCode: String,
-    onRecoveryCodeChange: (String) -> Unit,
+    code: String,
+    onCodeChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onCancel: () -> Unit,
-    error: String?
+    enabled: Boolean
 ) {
-    androidx.compose.foundation.layout.Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            androidx.compose.ui.res.stringResource(com.veto.app.R.string.lock_screen_recovery_hint),
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        androidx.compose.material3.OutlinedTextField(
-            value = recoveryCode,
-            onValueChange = onRecoveryCodeChange,
+        OutlinedTextField(
+            value = code,
+            onValueChange = onCodeChange,
             modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                keyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
-                imeAction = androidx.compose.ui.text.input.ImeAction.Done
+            label = { Text(stringResource(R.string.lock_screen_recovery_hint)) },
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Done
             ),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onSubmit() }),
+            keyboardActions = KeyboardActions(onDone = { onSubmit() }),
             singleLine = true,
-            maxLines = 1,
-            isError = error != null
+            shape = RoundedCornerShape(14.dp)
         )
-
-        error?.let {
-            Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.error)
-        }
-
-        androidx.compose.foundation.layout.Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            TextButton(onClick = onCancel) {
-                Text(androidx.compose.ui.res.stringResource(com.veto.app.R.string.dialog_cancel))
-            }
-            androidx.compose.material3.Button(onClick = onSubmit) {
-                Text(androidx.compose.ui.res.stringResource(com.veto.app.R.string.dialog_ok))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp)) {
+            TextButton(onClick = onCancel) { Text(stringResource(R.string.dialog_cancel)) }
+            Button(onClick = onSubmit, enabled = enabled && code.isNotBlank()) {
+                Text(stringResource(R.string.dialog_ok))
             }
         }
     }

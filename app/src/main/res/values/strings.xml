@@ -13,7 +13,6 @@
     <string name="error_title">Algo deu errado</string>
     <string name="content_description_back">Voltar</string>
     <string name="content_description_settings">Configurações</string>
-    <string name="content_description_app_icon">Ícone do app</string>
     <string name="content_description_protection_status">Status da proteção</string>
 
     <!-- Setup -->
@@ -42,7 +41,6 @@
     <string name="recovery_code_title">Código de recuperação</string>
     <string name="recovery_code_subtitle">É a única forma de entrar se você esquecer o PIN ou o padrão.</string>
     <string name="recovery_code_warning">Anote em um lugar seguro. Este código não será mostrado de novo.</string>
-    <string name="recovery_code_display">Seu novo código é:\n\n%1$s\n\nAnote agora: ele não será mostrado de novo.</string>
     <string name="copy_code">Copiar código</string>
     <string name="copy_done">Copiado</string>
     <string name="select_apps_title">Escolha os apps</string>
@@ -75,18 +73,18 @@
     <!-- Bloqueio -->
     <string name="lock_screen_title">App bloqueado</string>
     <string name="lock_screen_message">Desbloqueie para usar por %1$d min</string>
-    <string name="lock_screen_locked_out">Muitas tentativas. Tente de novo em %1$d s</string>
+    <string name="lock_screen_locked_out">Muitas tentativas. Tente de novo em %1$s</string>
     <string name="lock_screen_use_recovery">Usar código de recuperação</string>
     <string name="lock_screen_recovery_hint">Digite o código de recuperação</string>
     <string name="lock_none_configured">Nenhum PIN ou padrão configurado.</string>
     <string name="lock_continuar">Continuar</string>
-    <string name="lock_limpar">Limpar</string>
-    <string name="lock_confirmar">Confirmar</string>
-    <string name="lock_show">Mostrar</string>
-    <string name="lock_hide">Ocultar</string>
     <string name="pin_gate_title">Veto bloqueado</string>
     <string name="pin_gate_subtitle">Confirme que é você</string>
     <string name="pin_gate_unlock">Desbloquear</string>
+
+    <string name="pin_dots_description">%1$d dígitos digitados</string>
+    <string name="pin_pad_delete">Apagar</string>
+    <string name="pattern_grid_description">Padrão com %1$d pontos ligados</string>
 
     <!-- Configurações -->
     <string name="settings_title">Configurações</string>
@@ -110,9 +108,6 @@
     <string name="settings_recovery_code">Código de recuperação</string>
     <string name="settings_recovery_code_summary">Trocar o código usado se esquecer o PIN</string>
     <string name="settings_recovery_code_dialog_summary">O código atual deixará de funcionar.</string>
-    <string name="settings_recovery_code_hint">Código de recuperação</string>
-    <string name="settings_verify_recovery_code">Verificar código</string>
-    <string name="settings_verify_recovery_code_summary">Digite o código para conferir se está certo.</string>
     <string name="settings_accessibility">Acessibilidade</string>
     <string name="settings_accessibility_summary">Detecta quando um app é aberto</string>
     <string name="settings_overlay_permission">Sobrepor a outros apps</string>
@@ -126,4 +121,17 @@
     <string name="reset_app_confirm">Todos os apps serão desbloqueados e será preciso configurar o Veto de novo. Continuar?</string>
     <string name="status_granted">Ativo</string>
     <string name="status_pending">Pendente</string>
+
+    <!-- Acrescentados nas correções -->
+    <string name="setup_data_corrupted">Os dados salvos do Veto estavam ilegíveis e o bloqueio foi desligado. Configure de novo para voltar a proteger seus apps.</string>
+    <string name="setup_perm_restricted_hint">Se o Android avisar que a configuração é restrita, abra Informações do app do Veto, toque nos três pontos e escolha “Permitir configurações restritas”.</string>
+    <string name="feedback_save_failed">Não foi possível salvar. Tente de novo.</string>
+    <string name="settings_save">Salvar</string>
+    <string name="change_lock_none_warning">Sem PIN ou padrão, qualquer pessoa abre o Veto e os apps bloqueados.</string>
+    <string name="settings_recovery_code_generate">Gerar novo código?</string>
+    <string name="settings_recovery_code_generate_confirm">Gerar</string>
+    <string name="recovery_code_saved">Já anotei</string>
+    <string name="reset_app_confirm_action">Apagar tudo</string>
+    <string name="status_off">Desligado</string>
+    <string name="settings_bank_apps_note">Alguns apps de banco recusam abrir enquanto houver um serviço de acessibilidade ligado. É uma regra deles: se acontecer, desligue a Acessibilidade do Veto antes de usar o banco. O bloqueio dos outros apps fica suspenso até você religar.</string>
 </resources>
