@@ -60,6 +60,9 @@ abstract class UnlockViewModel(
     /** Vira true quando a credencial foi aceita; a tela reage e se fecha. */
     val unlocked = _unlocked.asStateFlow()
 
+    /** Muda quando a tela passa a proteger outra coisa: uma conferência antiga não a libera. */
+    private var session = 0
+
     // internal: com o relógio dos testes parado, a contagem nunca termina sozinha
     internal var lockoutJob: Job? = null
 
@@ -73,6 +76,13 @@ abstract class UnlockViewModel(
 
     protected fun setUnlocked(value: Boolean) {
         _unlocked.value = value
+    }
+
+    /** Recomeça travada e vazia. Não interrompe a conferência em curso: erro ainda conta. */
+    protected fun startSession() {
+        session++
+        clearInput()
+        setUnlocked(false)
     }
 
     fun updateInput(value: String) {
@@ -132,6 +142,7 @@ abstract class UnlockViewModel(
     private fun authenticate(wrongMessage: String, verify: (LockConfig) -> Boolean) {
         if (lockConfig.value.lockoutUntil > timeSource.currentTimeMillis() || _isChecking.value) return
         _isChecking.value = true
+        val current = session
         viewModelScope.launch {
             try {
                 val config = lockConfig.value
@@ -139,7 +150,9 @@ abstract class UnlockViewModel(
                     if (config.failedAttempts != 0 || config.lockoutUntil != 0L) {
                         repository.updateLockConfig { it.copy(failedAttempts = 0, lockoutUntil = 0) }
                     }
+                    if (session != current) return@launch
                     onAuthenticated(config)
+                    if (session != current) return@launch
                     clearInput()
                     _unlocked.value = true
                 } else {

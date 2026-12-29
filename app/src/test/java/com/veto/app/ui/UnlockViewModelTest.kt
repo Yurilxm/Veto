@@ -11,6 +11,7 @@ import com.veto.app.util.SecurityUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -261,5 +262,51 @@ class UnlockViewModelTest {
         savePin()
         gate().tryPin("1234")
         assertNull(repository.appInUse.value)
+    }
+
+    // ------------------------------------------------------------- a tela muda de app
+
+    /** Confere o PIN só quando o teste mandar. */
+    private val slow = StandardTestDispatcher(dispatcher.scheduler)
+
+    @Test
+    fun conferenciaDoAppAnteriorNaoFechaATelaDoNovo() {
+        savePin()
+        val vm = LockOverlayViewModel(repository, "com.x", clock, slow).also { created += it }
+        vm.tryPin("1234")
+        vm.show("com.y")
+        slow.scheduler.advanceUntilIdle()
+        assertFalse(vm.unlocked.value)
+        assertNull(repository.appInUse.value)
+        assertFalse(vm.isChecking.value)
+
+        vm.tryPin("1234")
+        slow.scheduler.advanceUntilIdle()
+        assertTrue(vm.unlocked.value)
+        assertEquals("com.y", repository.appInUse.value)
+    }
+
+    @Test
+    fun erroConferidoDuranteATrocaAindaConta() {
+        savePin()
+        val vm = LockOverlayViewModel(repository, "com.x", clock, slow).also { created += it }
+        vm.tryPin("9999")
+        vm.show("com.y")
+        slow.scheduler.advanceUntilIdle()
+        assertEquals(1, config.failedAttempts)
+    }
+
+    @Test
+    fun repetirOMesmoAppMantemODigitadoETrocarLimpa() {
+        savePin()
+        val vm = overlay("com.x")
+        vm.updateInput("12")
+        vm.show("com.x")
+        assertEquals("12", vm.input.value)
+        vm.show("com.y")
+        assertEquals("", vm.input.value)
+        vm.tryPin("1234")
+        vm.show("com.x")
+        assertFalse("tela já usada volta travada", vm.unlocked.value)
     }
 }

@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.veto.app.R
+import com.veto.app.domain.BankApps
 import com.veto.app.model.AppInfo
 import com.veto.app.model.LockType
 import com.veto.app.model.PatternPoint
@@ -471,6 +472,13 @@ private fun SelectAppsStep(viewModel: SetupViewModel, error: String?) {
                     }
                 }
             }
+        }
+        if (apps.any { it.packageName in blockedApps && BankApps.isBank(it.packageName, it.label) }) {
+            Text(
+                stringResource(R.string.bank_blocked_message),
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         if (error != null) ErrorText(error)
         PrimaryButton(stringResource(R.string.select_apps_continue), viewModel::onNext, enabled = !isLoading)

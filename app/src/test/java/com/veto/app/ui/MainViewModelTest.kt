@@ -1,7 +1,9 @@
 package com.veto.app.ui
 
+import com.veto.app.data.FakeSharedPreferences
 import com.veto.app.data.VetoRepository
 import com.veto.app.model.AppInfo
+import com.veto.app.service.MonitorHealth
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +40,12 @@ class MainViewModelTest {
     private lateinit var mockRepository: VetoRepository
     private lateinit var fakeChecker: FakePermissionChecker
 
+    private val hour = 3_600_000L
+    private var now = 1_000 * hour
+    private val exits = mutableListOf<Long>()
+    private var restarts = 0
+    private val monitor = MonitorHealth(FakeSharedPreferences(), { exits }, { now }, { 500 * hour })
+
     /** Apps "instalados"; o teste pode trocar a lista ou fazê-la falhar. */
     private var installed: () -> List<AppInfo> = { listOf(AppInfo("com.alpha", "Alpha"), AppInfo("com.beta", "Beta")) }
 
@@ -49,6 +57,7 @@ class MainViewModelTest {
         Dispatchers.setMain(testDispatcher)
         mockRepository = mock(VetoRepository::class.java)
         fakeChecker = FakePermissionChecker()
+        monitor.onStarted(this)
 
         `when`(mockRepository.observeBlockedApps()).thenReturn(blockedAppsFlow)
     }
@@ -62,7 +71,7 @@ class MainViewModelTest {
         checker: FakePermissionChecker? = fakeChecker
     ): MainViewModel {
         val safeChecker = checker
-        return MainViewModel(mockRepository, { installed() }, safeChecker, testDispatcher).also { it.refreshApps() }
+        return MainViewModel(mockRepository, { installed() }, safeChecker, monitor, { restarts++ }, testDispatcher).also { it.refreshApps() }
     }
 
     // ------------------------------------------------------------------ busca
@@ -281,5 +290,97 @@ class MainViewModelTest {
         advanceUntilIdle()
         assertEquals(1, avisos)
         job.cancel()
+    }
+
+    // ------------------------------------------------------------------ monitor parado e avisos
+
+    private fun allGranted() {
+        fakeChecker.usageAccessGranted = true
+        fakeChecker.overlayGranted = true
+    }
+
+    @Test
+    fun permissoesCertasComMonitorParadoNaoContaComoAtivo() = runTest(testScheduler) {
+        allGranted()
+        monitor.onStopped(this@MainViewModelTest)
+        val viewModel = createViewModel()
+        assertEquals(ProtectionStatus.MONITOR_PARADO, viewModel.protectionStatus.value)
+        viewModel.restartProtection()
+        assertEquals(1, restarts)
+        monitor.onStarted("novo")
+        assertEquals(ProtectionStatus.ATIVO, viewModel.protectionStatus.value)
+    }
+
+    @Test
+    fun acessibilidadeParadaSoOUsuarioReliga() = runTest(testScheduler) {
+        allGranted()
+        fakeChecker.accessibilityEnabled = true
+        monitor.onStopped(this@MainViewModelTest)
+        createViewModel().restartProtection()
+        assertEquals(0, restarts)
+        assertEquals(1, fakeChecker.accessibilitySettingsOpened)
+    }
+
+    @Test
+    fun avisosAparecemUmPorVezNaOrdemDeImportancia() = runTest(testScheduler) {
+        allGranted()
+        fakeChecker.batteryIgnored = false
+        fakeChecker.notificationsEnabled = false
+        // Mesmas preferências, processo novo: encerrado e religado duas horas depois
+        val prefs = FakeSharedPreferences()
+        fun health() = MonitorHealth(prefs, { exits }, { now }, { 500 * hour })
+        health().onStarted("antes")
+        exits += now
+        now += 2 * hour
+        val health = health().also { it.onStarted("depois") }
+        val viewModel = MainViewModel(mockRepository, { installed() }, fakeChecker, health, {}, testDispatcher)
+
+        assertEquals(Notice.Gap(health.lastGap.value!!), viewModel.notice.value)
+        viewModel.acceptNotice(viewModel.notice.value!!)
+        assertEquals(Notice.Battery, viewModel.notice.value)
+        viewModel.acceptNotice(Notice.Battery)
+        assertEquals(1, fakeChecker.batterySettingsOpened)
+        assertEquals("continua até conceder ou recusar", Notice.Battery, viewModel.notice.value)
+        fakeChecker.batteryIgnored = true
+        viewModel.refreshPermissions()
+        assertEquals(Notice.Notifications, viewModel.notice.value)
+        viewModel.dismissNotice(Notice.Notifications)
+        assertEquals(null, viewModel.notice.value)
+    }
+
+    @Test
+    fun bateriaNaoEPedidaComAcessibilidade() = runTest(testScheduler) {
+        allGranted()
+        fakeChecker.accessibilityEnabled = true
+        fakeChecker.batteryIgnored = false
+        assertEquals(null, createViewModel().notice.value)
+    }
+
+    // ------------------------------------------------------------------ bancos
+
+    @Test
+    fun bloquearBancoExplicaEPermiteDesfazer() = runTest(testScheduler) {
+        val bank = AppInfo("com.itau", "Itaú")
+        wheneverBlocking { mockRepository.toggleAppBlocked(bank.packageName) }.thenAnswer {
+            blockedAppsFlow.value = blockedAppsFlow.value.let { if (bank.packageName in it) it - bank.packageName else it + bank.packageName }
+            bank.packageName in blockedAppsFlow.value
+        }
+        wheneverBlocking { mockRepository.toggleAppBlocked("com.alpha") }.thenReturn(true)
+        val viewModel = createViewModel()
+        viewModel.toggleAppBlocked(AppInfo("com.alpha", "Alpha"))
+        assertEquals("só bancos", null, viewModel.blockedBank.value)
+
+        viewModel.toggleAppBlocked(bank)
+        assertEquals(bank, viewModel.blockedBank.value)
+        viewModel.keepBankBlocked()
+        assertEquals(setOf(bank.packageName), blockedAppsFlow.value)
+        assertEquals(null, viewModel.blockedBank.value)
+
+        viewModel.toggleAppBlocked(bank)
+        assertEquals("desbloquear não avisa", null, viewModel.blockedBank.value)
+        viewModel.toggleAppBlocked(bank)
+        viewModel.unblockBank()
+        assertEquals(emptySet<String>(), blockedAppsFlow.value)
+        assertEquals(null, viewModel.blockedBank.value)
     }
 }

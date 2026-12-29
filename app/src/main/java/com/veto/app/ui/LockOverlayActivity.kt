@@ -7,10 +7,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.activity.viewModels
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.veto.app.VetoApplication
@@ -22,12 +19,14 @@ import com.veto.app.ui.theme.Theme
  */
 class LockOverlayActivity : ComponentActivity() {
 
-    private var lockedPackage by mutableStateOf("")
+    private val viewModel: LockOverlayViewModel by viewModels {
+        val app = application as VetoApplication
+        viewModelFactory { initializer { LockOverlayViewModel(app.repository, lockedPackage(), app.clock) } }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        lockedPackage = intent.getStringExtra(EXTRA_PACKAGE_NAME).orEmpty()
 
         // Voltar não dispensa o bloqueio: leva para a tela inicial
         onBackPressedDispatcher.addCallback(this) {
@@ -39,16 +38,8 @@ class LockOverlayActivity : ComponentActivity() {
             finish()
         }
 
-        val app = application as VetoApplication
         setContent {
             Theme {
-                val target = lockedPackage
-                val viewModel: LockOverlayViewModel = viewModel(
-                    key = target,
-                    factory = viewModelFactory {
-                        initializer { LockOverlayViewModel(app.repository, target, app.clock) }
-                    }
-                )
                 LockOverlayScreen(viewModel = viewModel, onDismiss = ::finish)
             }
         }
@@ -57,8 +48,10 @@ class LockOverlayActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        lockedPackage = intent.getStringExtra(EXTRA_PACKAGE_NAME).orEmpty()
+        viewModel.show(lockedPackage())
     }
+
+    private fun lockedPackage(): String = intent.getStringExtra(EXTRA_PACKAGE_NAME).orEmpty()
 
     companion object {
         private const val EXTRA_PACKAGE_NAME = "package_name"

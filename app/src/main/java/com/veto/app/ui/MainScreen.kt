@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veto.app.R
 import com.veto.app.model.AppInfo
+import com.veto.app.service.BlockHost
 import com.veto.app.ui.component.AppSearchField
 import com.veto.app.ui.theme.VetoBackground
 
@@ -71,6 +74,8 @@ fun MainScreen(
     val error by viewModel.error.collectAsState()
     val blockedApps by viewModel.blockedApps.collectAsState()
     val protectionStatus by viewModel.protectionStatus.collectAsState()
+    val notice by viewModel.notice.collectAsState()
+    val blockedBank by viewModel.blockedBank.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val blockedMessage = stringResource(R.string.feedback_app_blocked)
@@ -105,6 +110,20 @@ fun MainScreen(
     val saveFailedMessage = stringResource(R.string.feedback_save_failed)
     LaunchedEffect(Unit) {
         viewModel.saveFailed.collect { snackbarHostState.showSnackbar(saveFailedMessage) }
+    }
+
+    blockedBank?.let { bank ->
+        AlertDialog(
+            onDismissRequest = viewModel::keepBankBlocked,
+            title = { Text(stringResource(R.string.bank_blocked_title, bank.label)) },
+            text = { Text(stringResource(R.string.bank_blocked_message)) },
+            confirmButton = {
+                TextButton(onClick = viewModel::keepBankBlocked) { Text(stringResource(R.string.bank_blocked_keep)) }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::unblockBank) { Text(stringResource(R.string.bank_blocked_undo)) }
+            }
+        )
     }
 
     Scaffold(
@@ -143,8 +162,16 @@ fun MainScreen(
             ProtectionStatusBanner(
                 status = protectionStatus,
                 onOpenAccessibilitySettings = { viewModel.openAccessibilitySettings() },
-                onOpenOverlaySettings = { viewModel.openOverlayPermissionSettings() }
+                onOpenOverlaySettings = { viewModel.openOverlayPermissionSettings() },
+                onRestart = viewModel::restartProtection
             )
+            notice?.let { current ->
+                NoticeCard(
+                    notice = current,
+                    onAccept = { viewModel.acceptNotice(current) },
+                    onDismiss = { viewModel.dismissNotice(current) }
+                )
+            }
 
             AppSearchField(
                 query = searchQuery,
@@ -268,6 +295,7 @@ fun ProtectionStatusBanner(
     status: ProtectionStatus,
     onOpenAccessibilitySettings: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
+    onRestart: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -305,6 +333,8 @@ fun ProtectionStatusBanner(
                     Text(
                         text = if (status == ProtectionStatus.ATIVO) {
                             stringResource(R.string.protection_active_title)
+                        } else if (status == ProtectionStatus.MONITOR_PARADO) {
+                            stringResource(R.string.protection_stopped_title)
                         } else {
                             stringResource(R.string.protection_pending_title)
                         },
@@ -317,6 +347,7 @@ fun ProtectionStatusBanner(
                             ProtectionStatus.PENDENTE_ACESSIBILIDADE -> stringResource(R.string.protection_pending_accessibility)
                             ProtectionStatus.PENDENTE_OVERLAY -> stringResource(R.string.protection_pending_overlay)
                             ProtectionStatus.PENDENTE_AMBAS -> stringResource(R.string.protection_pending_both)
+                            ProtectionStatus.MONITOR_PARADO -> stringResource(R.string.protection_stopped_message)
                         },
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -340,7 +371,48 @@ fun ProtectionStatusBanner(
                                 color = colors.onSurface
                             )
                         }
+                        if (status == ProtectionStatus.MONITOR_PARADO) {
+                            PermissionActionRow(
+                                text = stringResource(R.string.protection_restart),
+                                onClick = onRestart,
+                                color = colors.onSurface
+                            )
+                        }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoticeCard(notice: Notice, onAccept: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val (title, message) = when (notice) {
+        is Notice.Gap -> stringResource(R.string.notice_gap_title) to
+            stringResource(R.string.notice_gap_message, BlockHost.gapPeriod(context, notice.gap))
+        Notice.Battery -> stringResource(R.string.notice_battery_title) to stringResource(R.string.notice_battery_message)
+        Notice.Notifications ->
+            stringResource(R.string.notice_notifications_title) to stringResource(R.string.notice_notifications_message)
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(message, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.align(Alignment.End)) {
+                if (notice !is Notice.Gap) {
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.notice_not_now)) }
+                }
+                TextButton(onClick = onAccept) {
+                    Text(stringResource(if (notice is Notice.Gap) R.string.notice_ok else R.string.notice_allow))
                 }
             }
         }

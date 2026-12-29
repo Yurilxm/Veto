@@ -5,6 +5,8 @@ import android.content.Intent
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.veto.app.data.VetoRepository
+import com.veto.app.receiver.StartMonitorReceiver
+import com.veto.app.service.MonitorHealth
 import com.veto.app.service.UsageMonitorService
 import com.veto.app.util.SystemPermissionChecker
 import com.veto.app.util.TimeSource
@@ -28,6 +30,9 @@ class VetoApplication : Application() {
     /** Instância única do processo: UI, serviço e receivers precisam ver o mesmo estado. */
     val repository: VetoRepository by lazy { VetoRepository(this, timeSource = clock) }
 
+    /** O monitor está de fato rodando? Atualizado pelos dois serviços. */
+    val monitorHealth: MonitorHealth by lazy { MonitorHealth.create(this) }
+
     private val permissions by lazy { SystemPermissionChecker(this) }
     private val scope = MainScope()
     private val _usageMonitorWanted = MutableStateFlow(false)
@@ -48,6 +53,7 @@ class VetoApplication : Application() {
             permissions.isUsageAccessGranted() &&
             permissions.isOverlayPermissionGranted()
         _usageMonitorWanted.value = wanted // para desligar, o próprio serviço observa isto
+        StartMonitorReceiver.schedule(this, wanted)
         if (!wanted) return
         try {
             ContextCompat.startForegroundService(this, Intent(this, UsageMonitorService::class.java))

@@ -31,13 +31,17 @@ adb logcat -s VetoAppMonitor VetoUsageMonitor VetoPackageReceiver VetoDeviceAdmi
 4. On `Block`, the service starts `LockOverlayActivity`. Despite the name this is an Activity, not an overlay window. `SYSTEM_ALERT_WINDOW` is required because it exempts the app from Android 10+ Background Activity Launch limits, which otherwise drop `startActivity` silently.
 5. On success, `LockOverlayViewModel` calls `repository.unlockApp()`. The service has no static instance and reads that state from the repository. This must happen before the lock screen closes, or the app's next window event blocks it again.
 
-`PendingPermission` means the app is blocked but a permission is missing: the service does not open the lock screen and `MainViewModel.protectionStatus` shows it in the UI. The app must never claim protection is active when it is not.
+`PendingPermission` means the app is blocked but a permission is missing: the service does not open the lock screen and `MainViewModel.protectionStatus` shows it in the UI. The app must never claim protection is active when it is not. Permissions alone do not prove it: `MonitorHealth` tracks whether a service is really running and reports periods in which Android had killed it.
 
-There are two detection services, never both active: `AppMonitorService` (accessibility events) and `UsageMonitorService` (optional; polls `UsageStatsManager` every 400 ms while the screen is on, through `ForegroundTracker`). `BlockHost` holds everything they share, including `BlockEnvironment`. `VetoApplication.syncUsageMonitor()` derives which one should run from the granted permissions; there is no saved "mode". Accessibility wins when both are granted.
+Banking apps start a second activity seconds after opening and Android lets it cover the lock screen (`BAL_ALLOW_FOREGROUND`), so the lock must be reopened. `resumeWhilePausing` on `LockOverlayActivity` matters here: without it Android waits 500 ms for the busy bank to pause. Keep the lock screen's typed input when the same package is locked again.
+
+Going to Recents straight from the lock screen shows an extra Veto card even with `excludeFromRecents`. Finishing the lock activity when the launcher resumes (at once or 1 s later) does not remove it on the Moto G17 launcher; do not retry that.
+
+There are two detection services, never both active: `AppMonitorService` (accessibility events) and `UsageMonitorService` (optional; polls `UsageStatsManager` while the screen is on, through `ForegroundTracker`, at the pace set by `PollPacer`: 400 ms, or 100 ms for 10 s after locking). `BlockHost` holds everything they share, including `BlockEnvironment`. `VetoApplication.syncUsageMonitor()` derives which one should run from the granted permissions; there is no saved "mode". Accessibility wins when both are granted.
 
 Returning to an app from Recents may log no `ACTIVITY_RESUMED`: Android keeps it active behind the launcher (never paused) for a while. `ForegroundTracker` infers the return from the launcher pausing with the app still active, and waits one short poll so that opening a different app is not mistaken for it.
 
-The system rebinds the accessibility service after boot; `StartMonitorReceiver` exists only for `UsageMonitorService`. That service can start and open the lock screen from the background because of `SYSTEM_ALERT_WINDOW`; with `targetSdk` 35+ the service start would also need a visible overlay window or another exemption. `PackageChangeReceiver` is registered by the services, since Android 8+ does not deliver that broadcast to manifest receivers.
+The system rebinds the accessibility service after boot; `StartMonitorReceiver` exists only for `UsageMonitorService`; it also runs a non-waking alarm every 5 min, because after a low-memory kill Android once took 10 h to restart the service. That service can start and open the lock screen from the background because of `SYSTEM_ALERT_WINDOW`; with `targetSdk` 35+ the service start would also need a visible overlay window or another exemption. `PackageChangeReceiver` is registered by the services, since Android 8+ does not deliver that broadcast to manifest receivers.
 
 ### Persistence
 
