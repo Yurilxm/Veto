@@ -4,7 +4,10 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.veto.app.data.VetoRepository
+import com.veto.app.domain.BankApps
 import com.veto.app.model.AppInfo
+import com.veto.app.service.MonitorGap
+import com.veto.app.service.MonitorHealth
 import com.veto.app.util.InstalledAppsSource
 import com.veto.app.util.AppSearch
 import com.veto.app.util.PermissionChecker
@@ -19,7 +22,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -45,13 +47,29 @@ enum class ProtectionStatus {
     PENDENTE_OVERLAY,
 
     /** As duas permissões essenciais faltam. */
-    PENDENTE_AMBAS
+    PENDENTE_AMBAS,
+
+    /** Permissões OK, mas o monitor não está rodando: nada é bloqueado. */
+    MONITOR_PARADO
+}
+
+/** Aviso abaixo do status. Aparece um por vez, o mais importante primeiro. */
+sealed interface Notice {
+    data class Gap(val gap: MonitorGap) : Notice
+
+    /** O Android pode encerrar o monitor para poupar bateria. */
+    data object Battery : Notice
+
+    /** Sem notificações, uma parada só é vista ao abrir o Veto. */
+    data object Notifications : Notice
 }
 
 class MainViewModel(
     private val repository: VetoRepository,
     private val installedApps: InstalledAppsSource,
     private val permissionChecker: PermissionChecker? = null,
+    private val monitor: MonitorHealth,
+    private val restartMonitor: () -> Unit = {},
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
     private val _searchQuery = MutableStateFlow("")
@@ -102,19 +120,71 @@ class MainViewModel(
     val permissions = _permissions.asStateFlow()
 
     /** Status derivado que alimenta o banner Ativo/Pendente da tela principal. */
-    val protectionStatus: StateFlow<ProtectionStatus> = _permissions
-        .map { deriveProtectionStatus(it) }
+    val protectionStatus: StateFlow<ProtectionStatus> = combine(_permissions, monitor.running, ::deriveProtectionStatus)
         .stateIn(
             viewModelScope,
             kotlinx.coroutines.flow.SharingStarted.Eagerly,
-            deriveProtectionStatus(_permissions.value)
+            deriveProtectionStatus(_permissions.value, monitor.running.value)
         )
 
-    private fun deriveProtectionStatus(p: SetupViewModel.EssentialPermissions): ProtectionStatus =
+    private data class Optional(val batteryIgnored: Boolean = true, val notificationsEnabled: Boolean = true)
+
+    private val _optional = MutableStateFlow(Optional())
+
+    val notice: StateFlow<Notice?> = combine(
+        monitor.lastGap, monitor.dismissedTips, _permissions, _optional
+    ) { gap, dismissed, permissions, optional ->
+        when {
+            gap != null -> Notice.Gap(gap)
+            // O serviço de acessibilidade é mantido pelo próprio sistema
+            !optional.batteryIgnored && !permissions.accessibilityEnabled && TIP_BATTERY !in dismissed -> Notice.Battery
+            !optional.notificationsEnabled && TIP_NOTIFICATIONS !in dismissed -> Notice.Notifications
+            else -> null
+        }
+    }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+    fun acceptNotice(notice: Notice) {
+        when (notice) {
+            is Notice.Gap -> monitor.dismissGap()
+            Notice.Battery -> permissionChecker?.openBatteryOptimizationSettings()
+            Notice.Notifications -> permissionChecker?.openNotificationSettings()
+        }
+    }
+
+    fun dismissNotice(notice: Notice) {
+        when (notice) {
+            is Notice.Gap -> monitor.dismissGap()
+            Notice.Battery -> monitor.dismissTip(TIP_BATTERY)
+            Notice.Notifications -> monitor.dismissTip(TIP_NOTIFICATIONS)
+        }
+    }
+
+    /** Religa o monitor. O serviço de acessibilidade só o usuário religa. */
+    fun restartProtection() {
+        if (_permissions.value.accessibilityEnabled) openAccessibilitySettings() else restartMonitor()
+    }
+
+    private val _blockedBank = MutableStateFlow<AppInfo?>(null)
+
+    /** App de banco que acabou de ser bloqueado, para explicar a piscada ao abrir. */
+    val blockedBank: StateFlow<AppInfo?> = _blockedBank.asStateFlow()
+
+    fun keepBankBlocked() {
+        _blockedBank.value = null
+    }
+
+    fun unblockBank() {
+        val app = _blockedBank.value ?: return
+        _blockedBank.value = null
+        if (app.packageName in blockedApps.value) toggleAppBlocked(app)
+    }
+
+    private fun deriveProtectionStatus(p: SetupViewModel.EssentialPermissions, running: Boolean): ProtectionStatus =
         when {
             !p.canDetectApps && !p.overlayGranted -> ProtectionStatus.PENDENTE_AMBAS
             !p.canDetectApps -> ProtectionStatus.PENDENTE_ACESSIBILIDADE
             !p.overlayGranted -> ProtectionStatus.PENDENTE_OVERLAY
+            !running -> ProtectionStatus.MONITOR_PARADO
             else -> ProtectionStatus.ATIVO
         }
 
@@ -137,6 +207,7 @@ class MainViewModel(
             overlayGranted = checker.isOverlayPermissionGranted(),
             usageAccessGranted = checker.isUsageAccessGranted()
         )
+        _optional.value = Optional(checker.isBatteryOptimizationIgnored(), checker.areNotificationsEnabled())
     }
 
     fun openAccessibilitySettings() {
@@ -186,10 +257,16 @@ class MainViewModel(
             try {
                 val isNowBlocked = repository.toggleAppBlocked(app.packageName)
                 _feedback.tryEmit(AppBlockedFeedback(app.label, isNowBlocked))
+                if (isNowBlocked && BankApps.isBank(app.packageName, app.label)) _blockedBank.value = app
             } catch (e: IOException) {
                 Log.e("VetoMain", "Falha ao salvar o bloqueio", e)
                 _saveFailed.tryEmit(Unit)
             }
         }
+    }
+
+    private companion object {
+        const val TIP_BATTERY = "bateria"
+        const val TIP_NOTIFICATIONS = "notificacoes"
     }
 }

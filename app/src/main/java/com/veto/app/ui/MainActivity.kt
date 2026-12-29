@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
         val installedApps = InstalledApps(app)
         viewModelFactory {
             initializer { SetupViewModel(app.repository, installedApps, permissions) }
-            initializer { MainViewModel(app.repository, installedApps, permissions) }
+            initializer { MainViewModel(app.repository, installedApps, permissions, app.monitorHealth, app::syncUsageMonitor) }
             initializer { SettingsViewModel(app.repository, permissions) }
             initializer { PinGateViewModel(app.repository, app.clock) }
         }

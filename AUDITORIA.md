@@ -85,6 +85,22 @@ A versão release foi testada no emulador com a chave de debug, só para o teste
 
 **`.gitignore`:** entraram arquivos locais de assistentes de IA, `.kotlin/`, `.env` e outros formatos de chave. Saiu `datastore/`, que ignoraria código-fonte numa pasta com esse nome. Nenhum segredo foi encontrado nos arquivos versionados.
 
+### Sexta rodada: bancos bloqueados e monitor parado (29/12/2026)
+
+Tudo medido no moto g17 (Android 15), no modo sem Acessibilidade.
+
+| Achado | Resultado |
+|---|---|
+| Monitor parado de 25/12 14:31 a 26/12 01:06, após `LOW_MEMORY` | Alarme a cada 5 min religa o serviço; a tela principal e uma notificação informam a parada; atalho para a isenção de bateria |
+| Banco passa na frente do PIN ao trocar de tela (4 de 4 aberturas) | Continua ocorrendo, mas exposto por 0,17 s em média, contra 0,77 s antes (4 aberturas de cada) |
+| PIN conferido durante a troca de app bloqueado | Não libera mais a tela do app novo; erro ainda conta |
+| Bloqueio falso ao sair de Recentes | Folga de 150 para 250 ms, com base nos tempos medidos; caso não reproduzido |
+| Cartão do Veto em Recentes | **Não corrigido.** Fechar a tela do PIN ao entrar em Recentes, na hora ou 1 s depois, não remove o cartão do launcher da Motorola. Revertido |
+
+O maior ganho nos bancos veio de `resumeWhilePausing`: o Android esperava 0,5 s o banco responder à pausa.
+
+O usuário conferiu no aparelho, com o PIN: acesso aos bancos, digitação durante a piscada, volta por Recentes e avisos da tela principal. Versão 1.1.0.
+
 ### Apps de banco
 
 **Caso Itaú (moto g17, Android 15):** o log mostra `com.itau -> Allow(reason=NAO_BLOQUEADO)`, ou seja, o Veto não abriu nada sobre o banco. O erro some ao desinstalar o Veto. No momento da consulta, o aparelho tinha quatro sinais visíveis: acessibilidade ligada, sobreposição permitida, app `DEBUGGABLE` e origem fora de loja. O Play Integrity informa aos bancos justamente apps de fora da Play Store que podem controlar a tela ou sobrepor (`UNKNOWN_CONTROLLING`, `UNKNOWN_OVERLAYS`, `UNKNOWN_INSTALLED`). Qual deles o Itaú usa **não foi confirmado**: o app do banco não informa.

@@ -38,11 +38,24 @@ class FakePermissionChecker(
 
     override fun isDeviceAdminActive(): Boolean = false
 
-    override fun isBatteryOptimizationIgnored(): Boolean = false
+    var batteryIgnored = true
+    var notificationsEnabled = true
+    var batterySettingsOpened = 0
+    var notificationSettingsOpened = 0
+
+    override fun isBatteryOptimizationIgnored(): Boolean = batteryIgnored
+
+    override fun areNotificationsEnabled(): Boolean = notificationsEnabled
+
+    override fun openNotificationSettings() {
+        notificationSettingsOpened++
+    }
 
     override fun openDeviceAdminSettings() = Unit
 
-    override fun openBatteryOptimizationSettings() = Unit
+    override fun openBatteryOptimizationSettings() {
+        batterySettingsOpened++
+    }
 
     var appDetailsOpened = 0
     var returnedToApp = 0

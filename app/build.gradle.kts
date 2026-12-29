@@ -25,8 +25,8 @@ android {
         applicationId = "com.veto.app"
         minSdk = 26
         targetSdk = 34 // Edge-to-edge (targetSdk 35) exige reavaliação de layout: manter 34 por ora
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true

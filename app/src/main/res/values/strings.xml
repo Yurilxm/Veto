@@ -153,4 +153,20 @@
     <string name="settings_bank_mode_message">O Veto passa a usar o Acesso ao uso e desliga a própria Acessibilidade. A tela de bloqueio demora um pouco mais: o app pode aparecer por até 1 segundo. O consumo de bateria sobe um pouco.\n\nSe o Android abrir a tela de Acesso ao uso, ligue o Veto nela.</string>
     <string name="settings_bank_mode_on">O Veto está bloqueando sem Acessibilidade. Se um banco ainda recusar o acesso, o motivo é outro. Para voltar ao bloqueio imediato, ligue a Acessibilidade.</string>
     <string name="setup_perm_usage">Usa app de banco? Ligue o Acesso ao uso no lugar</string>
+    <string name="protection_stopped_title">Monitor parado</string>
+    <string name="protection_stopped_message">As permissões estão certas, mas o Veto não está bloqueando agora.</string>
+    <string name="protection_restart">Religar</string>
+    <string name="notice_gap_title">O Veto ficou parado</string>
+    <string name="notice_gap_message">O Android encerrou o Veto e os apps ficaram sem bloqueio: %1$s.</string>
+    <string name="notice_battery_title">Evite que o bloqueio pare</string>
+    <string name="notice_battery_message">Tire o Veto da otimização de bateria para o Android não encerrá-lo.</string>
+    <string name="notice_notifications_title">Receba avisos de falha</string>
+    <string name="notice_notifications_message">Com as notificações ligadas, o Veto avisa se o bloqueio tiver parado.</string>
+    <string name="notice_allow">Permitir</string>
+    <string name="notice_not_now">Agora não</string>
+    <string name="notice_ok">Entendi</string>
+    <string name="bank_blocked_title">%1$s é um app de banco</string>
+    <string name="bank_blocked_message">Bancos trocam de tela sozinhos ao abrir e podem aparecer por um instante na frente do PIN. O bloqueio volta em seguida. Como o banco já pede a própria senha, você pode preferir não bloqueá-lo.</string>
+    <string name="bank_blocked_keep">Manter bloqueado</string>
+    <string name="bank_blocked_undo">Desbloquear</string>
 </resources>

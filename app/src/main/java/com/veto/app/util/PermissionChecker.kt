@@ -1,7 +1,9 @@
 package com.veto.app.util
 
+import android.annotation.SuppressLint
 import android.app.admin.DevicePolicyManager
 import android.app.AppOpsManager
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -31,11 +33,13 @@ interface PermissionChecker {
     fun isUsageAccessGranted(): Boolean
     fun isDeviceAdminActive(): Boolean
     fun isBatteryOptimizationIgnored(): Boolean
+    fun areNotificationsEnabled(): Boolean
     fun openAccessibilitySettings()
     fun openOverlayPermissionSettings()
     fun openUsageAccessSettings()
     fun openDeviceAdminSettings()
     fun openBatteryOptimizationSettings()
+    fun openNotificationSettings()
 
     /** Tela "Informações do app", onde se permite a "configuração restrita" (Android 13+). */
     fun openAppDetails()
@@ -76,6 +80,9 @@ class SystemPermissionChecker(context: Context) : PermissionChecker {
 
     override fun isBatteryOptimizationIgnored(): Boolean =
         context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+
+    override fun areNotificationsEnabled(): Boolean =
+        context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
 
     // O Android não deixa um app abrir direto a chave do próprio serviço (exige permissão
     // de sistema). Os extras fazem a lista rolar até o Veto e destacá-lo, onde há suporte.
@@ -146,8 +153,24 @@ class SystemPermissionChecker(context: Context) : PermissionChecker {
             )
     )
 
-    override fun openBatteryOptimizationSettings() =
-        open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    // Pergunta direto, com um diálogo do sistema. Já isento, abre a lista para desfazer.
+    // A política da Play Store restringe esse pedido, mas o Veto é de uso pessoal.
+    @SuppressLint("BatteryLife")
+    override fun openBatteryOptimizationSettings() = open(
+        if (isBatteryOptimizationIgnored()) {
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        } else {
+            Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:${context.packageName}")
+            )
+        }
+    )
+
+    override fun openNotificationSettings() = open(
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    )
 
     private companion object {
         const val EXTRA_HIGHLIGHT = ":settings:fragment_args_key"

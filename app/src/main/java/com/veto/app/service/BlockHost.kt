@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -15,6 +16,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.provider.Settings
+import android.text.format.DateUtils
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.veto.app.R
@@ -80,6 +82,7 @@ class BlockHost(
 
     fun start() {
         refreshProtectedApps()
+        app.monitorHealth.onStarted(this)?.let(::notifyGap)
         ContextCompat.registerReceiver(
             service, packageReceiver, PackageChangeReceiver.FILTER, ContextCompat.RECEIVER_NOT_EXPORTED
         )
@@ -99,6 +102,7 @@ class BlockHost(
         service.unregisterReceiver(packageReceiver)
         service.unregisterReceiver(screenReceiver)
         app.repository.setAppInUse(null)
+        app.monitorHealth.onStopped(this)
     }
 
     fun refreshProtectedApps() {
@@ -161,6 +165,7 @@ class BlockHost(
             .setContentText("Monitorando apps bloqueados")
             .setSmallIcon(R.drawable.ic_notification)
             .setCategory(Notification.CATEGORY_SERVICE)
+            .setContentIntent(openVeto())
             .build()
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -173,9 +178,43 @@ class BlockHost(
         }
     }
 
+    /** Sem a permissão de notificações o Android descarta o aviso; a tela principal também o mostra. */
+    private fun notifyGap(gap: MonitorGap) {
+        val manager = service.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(GAP_CHANNEL_ID, "Falhas no bloqueio", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Avisa quando o Android encerrou o Veto e os apps ficaram sem bloqueio"
+            }
+        )
+        val text = service.getString(R.string.notice_gap_message, gapPeriod(service, gap))
+        manager.notify(
+            GAP_NOTIFICATION_ID,
+            Notification.Builder(service, GAP_CHANNEL_ID)
+                .setContentTitle(service.getString(R.string.notice_gap_title))
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentIntent(openVeto())
+                .setAutoCancel(true)
+                .build()
+        )
+    }
+
+    private fun openVeto(): PendingIntent = PendingIntent.getActivity(
+        service, 0, Intent(service, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+    )
+
     companion object {
         private const val CHANNEL_ID = "veto_monitor"
+        private const val GAP_CHANNEL_ID = "veto_falhas"
         private const val NOTIFICATION_ID = 1
+        private const val GAP_NOTIFICATION_ID = 2
+
+        /** Ex.: "25 de dez., 14:31 – 26 de dez., 01:06". */
+        fun gapPeriod(context: Context, gap: MonitorGap): String = DateUtils.formatDateRange(
+            context, gap.from, gap.to,
+            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH
+        )
 
         fun openLockScreen(context: Context, tag: String, packageName: String) {
             try {

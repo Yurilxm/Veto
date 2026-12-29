@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.veto.app.VetoApplication
 import com.veto.app.domain.ForegroundTracker
+import com.veto.app.domain.PollPacer
 import com.veto.app.domain.ScreenEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Detecta o app aberto pelo "Acesso ao uso", sem serviço de acessibilidade. O Android
- * não avisa a troca de app por essa via, então o serviço pergunta a cada [INTERVAL_MS]
+ * não avisa a troca de app por essa via, então o serviço pergunta no ritmo do [PollPacer]
  * enquanto a tela está acesa: por isso o bloqueio aparece com um pequeno atraso.
  *
  * Quem decide se ele deve rodar é `VetoApplication.usageMonitorWanted`.
@@ -32,10 +33,6 @@ import kotlinx.coroutines.withContext
 class UsageMonitorService : Service() {
     companion object {
         private const val TAG = "VetoUsageMonitor"
-        const val INTERVAL_MS = 400L
-
-        /** Espera para confirmar uma volta por Recentes: folga para outro app terminar de abrir. */
-        const val CONFIRM_MS = 150L
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -43,6 +40,8 @@ class UsageMonitorService : Service() {
     private lateinit var tracker: ForegroundTracker
     private var polling: Job? = null
     private var toLock: String? = null
+    private val pacer = PollPacer()
+    private val app get() = application as VetoApplication
 
     override fun onCreate() {
         super.onCreate()
@@ -58,7 +57,7 @@ class UsageMonitorService : Service() {
         host.start()
         tracker = ForegroundTracker(::eventsSince, host::isHome, System::currentTimeMillis, SystemClock::elapsedRealtime)
         scope.launch {
-            (application as VetoApplication).usageMonitorWanted.collect { if (!it) stopSelf() }
+            app.usageMonitorWanted.collect { if (!it) stopSelf() }
         }
         if (getSystemService(PowerManager::class.java).isInteractive) startPolling()
         Log.i(TAG, "Monitor por acesso ao uso iniciado")
@@ -94,7 +93,9 @@ class UsageMonitorService : Service() {
                     host.monitor.onWindowChanged(it.packageName, it.className)
                 }
                 openPendingLock()
-                delay(if (tracker.needsConfirmation) CONFIRM_MS else INTERVAL_MS)
+                val wentHome = opened.isNotEmpty() && host.isHome(opened.last().packageName)
+                if (wentHome || app.repository.appInUse.value != null) pacer.onLockGone()
+                delay(pacer.nextDelay(SystemClock.elapsedRealtime(), tracker.needsConfirmation))
             }
         }
     }
@@ -105,7 +106,10 @@ class UsageMonitorService : Service() {
     }
 
     private fun openPendingLock() {
-        toLock?.let { BlockHost.openLockScreen(this, TAG, it) }
+        toLock?.let {
+            BlockHost.openLockScreen(this, TAG, it)
+            pacer.onLockShown(SystemClock.elapsedRealtime())
+        }
         toLock = null
     }
 

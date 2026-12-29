@@ -13,10 +13,7 @@ class PinGateViewModel(
 ) : UnlockViewModel(repository, timeSource, hashDispatcher) {
 
     /** Volta a exigir a credencial (o Veto saiu da tela ou a confirmação já foi usada). */
-    fun lock() {
-        clearInput()
-        setUnlocked(false)
-    }
+    fun lock() = startSession()
 
     /** Dispensa a trava quando a pessoa acabou de criar a credencial nesta sessão. */
     fun markUnlocked() = setUnlocked(true)

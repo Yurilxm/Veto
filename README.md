@@ -18,7 +18,7 @@ O Android não avisa um app comum quando outro é aberto. O Veto tem duas formas
 
 | | Acessibilidade (padrão) | Bloquear sem Acessibilidade |
 |---|---|---|
-| Como detecta | O sistema avisa a cada troca de tela | O Veto consulta o registro de uso (`UsageStatsManager`) a cada 0,4 s |
+| Como detecta | O sistema avisa a cada troca de tela | O Veto consulta o registro de uso (`UsageStatsManager`) a cada 0,4 s (0,1 s logo após bloquear) |
 | Permissão | Acessibilidade | Acesso ao uso |
 | Rapidez | Imediata | O app pode aparecer por até cerca de 1 s |
 | Bateria | Não consulta nada | Consulta só com a tela acesa |
@@ -127,7 +127,8 @@ Para atualizar, gere outro APK **com a mesma chave** e instale por cima.
 - **Bancos e Play Integrity:** o Play Integrity do Google pode informar aos bancos que há apps de fora da Play Store capazes de controlar a tela ou sobrepor outros apps. O Veto não contorna isso.
 - **Instalação fora da loja:** a verificação de desenvolvedores do Google já vale no Brasil para as lojas participantes e deve valer para todas as instalações em 2027. A partir daí, instalar **ou atualizar** o Veto sem cabo exigirá registrar o app (há conta gratuita para até 50 aparelhos) ou ativar o fluxo avançado no celular, com espera de 24 h. Pelo `adb` nada muda. [Detalhes](https://developer.android.com/developer-verification/guides/faq)
 - **Bateria:** alguns fabricantes encerram serviços em segundo plano. Afeta mais o modo sem Acessibilidade.
-- **Recentes:** a miniatura pode mostrar o conteúdo do app bloqueado. O PIN só é pedido ao voltar para ele.
+- **Recentes:** a miniatura pode mostrar o conteúdo do app bloqueado. O PIN só é pedido ao voltar para ele. Indo a Recentes direto da tela do PIN, aparece também um cartão do Veto.
+- **Bancos bloqueados:** ao abrir, eles trocam de tela sozinhos e aparecem por um instante na frente do PIN.
 - **Tela dividida e janela flutuante:** um app bloqueado pode ficar visível sem ser o app em uso.
 - **Hora do aparelho:** mudar a hora não afeta prazos, a não ser que o aparelho seja reiniciado em seguida.
 - **O que ele não impede:** desinstalar pelo `adb`, restaurar o aparelho ou usar o modo de segurança.

@@ -3,8 +3,10 @@ package com.veto.app.ui
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import com.veto.app.data.FakeSharedPreferences
 import com.veto.app.model.AppInfo
 import com.veto.app.model.LockType
+import com.veto.app.service.MonitorHealth
 import com.veto.app.ui.theme.Theme
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -12,13 +14,14 @@ import org.junit.Test
 class MainScreenTest : ScreenTest() {
     private val permissions = FakePermissionChecker(accessibilityEnabled = true, overlayGranted = true)
     private var settingsOpened = 0
+    private val monitor = MonitorHealth(FakeSharedPreferences(), { emptyList() }).apply { onStarted("teste") }
     private var installed: () -> List<AppInfo> = {
         listOf(AppInfo("com.alpha", "Álbum"), AppInfo("com.beta", "Beta"), AppInfo("com.gama", "Gama"))
     }
 
     private fun show(): MainViewModel {
         saveLock(LockType.PIN) // Beta já bloqueado
-        val viewModel = MainViewModel(repository, { installed() }, permissions)
+        val viewModel = MainViewModel(repository, { installed() }, permissions, monitor)
         compose.setContent { Theme { MainScreen(viewModel) { settingsOpened++ } } }
         return viewModel
     }

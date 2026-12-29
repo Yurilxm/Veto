@@ -15,6 +15,10 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Opcionais: avisar quando o Android parou o monitor e pedir que ele não o encerre. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <!-- Visibilidade só do que a lista precisa, em vez de QUERY_ALL_PACKAGES. -->
     <queries>
         <intent>
@@ -57,12 +61,15 @@
             </intent-filter>
         </activity>
 
-        <!-- Tarefa própria: não se mistura com a tela principal do Veto. -->
+        <!-- Tarefa própria: não se mistura com a tela principal do Veto.
+             resumeWhilePausing: não espera o app coberto responder à pausa. Um banco ainda
+             abrindo não responde, e o Android aguardava meio segundo com ele à mostra. -->
         <activity
             android:name=".ui.LockOverlayActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
+            android:resumeWhilePausing="true"
             android:taskAffinity="com.veto.app.lock"
             android:windowSoftInputMode="adjustResize" />
 
